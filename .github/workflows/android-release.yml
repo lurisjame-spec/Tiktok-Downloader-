@@ -12,13 +12,18 @@ on:
       - main
       - master
   workflow_dispatch:
+    inputs:
+      release_tag:
+        description: 'Optional release tag (e.g. v1.0.0) for GitHub Release'
+        required: false
+        default: ''
 
 permissions:
   contents: write
 
 jobs:
   build-and-release:
-    name: Build & Release YodaSave APK
+    name: Build & Release YodaSave APK/AAB
     runs-on: ubuntu-latest
 
     steps:
@@ -31,10 +36,10 @@ jobs:
           distribution: temurin
           java-version: '21'
 
-      - name: Set up Android SDK & accept licenses
+      - name: Set up Android SDK 36
         uses: android-actions/setup-android@v3
 
-      - name: Accept Android SDK licenses and install SDK 36.1
+      - name: Accept SDK licenses & install Android 36.1
         run: |
           SDK_ROOT="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
           SDKMANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
@@ -43,32 +48,43 @@ jobs:
             "$SDKMANAGER" --install "platform-tools" "platforms;android-36" "platforms;android-36.1" "build-tools;36.0.0" || true
           fi
 
-      - name: Set up Gradle
+      - name: Set up Gradle 9.3.1
         uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.3.1'
 
       - name: Compute version and build metadata
         run: |
           GIT_SHA=$(git rev-parse --short HEAD)
           BUILD_TIME=$(date -u +"%Y-%m-%d %H:%M UTC")
+          INPUT_TAG="${{ github.event.inputs.release_tag }}"
           if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
             RAW_TAG="${GITHUB_REF_NAME#v}"
             VERSION_NAME="${RAW_TAG}"
-            IFS='.' read -r MAJOR MINOR PATCH <<< "${RAW_TAG%%-*}"
-            if [[ "$MAJOR" =~ ^[0-9]+$ && "$MINOR" =~ ^[0-9]+$ && "$PATCH" =~ ^[0-9]+$ ]]; then
-              VERSION_CODE=$((MAJOR * 10000 + MINOR * 100 + PATCH))
-            else
-              VERSION_CODE="${GITHUB_RUN_NUMBER}"
-            fi
+            RELEASE_TAG="${GITHUB_REF_NAME}"
+          elif [ -n "$INPUT_TAG" ]; then
+            RAW_TAG="${INPUT_TAG#v}"
+            VERSION_NAME="${RAW_TAG}"
+            RELEASE_TAG="v${RAW_TAG}"
           else
             VERSION_NAME="1.0.${GITHUB_RUN_NUMBER}"
+            RELEASE_TAG="v${VERSION_NAME}"
+          fi
+
+          IFS='.' read -r MAJOR MINOR PATCH <<< "${VERSION_NAME%%-*}"
+          if [[ "$MAJOR" =~ ^[0-9]+$ && "$MINOR" =~ ^[0-9]+$ && "$PATCH" =~ ^[0-9]+$ ]]; then
+            VERSION_CODE=$((MAJOR * 10000 + MINOR * 100 + PATCH))
+          else
             VERSION_CODE="${GITHUB_RUN_NUMBER}"
           fi
+
           echo "VERSION_NAME=${VERSION_NAME}" >> "$GITHUB_ENV"
           echo "VERSION_CODE=${VERSION_CODE}" >> "$GITHUB_ENV"
+          echo "RELEASE_TAG=${RELEASE_TAG}" >> "$GITHUB_ENV"
           echo "BUILD_TIME=${BUILD_TIME}" >> "$GITHUB_ENV"
           echo "GIT_SHA=${GIT_SHA}" >> "$GITHUB_ENV"
 
-      - name: Restore debug keystore for debugConfig signing
+      - name: Restore debug keystore
         run: |
           if [ -f "${GITHUB_WORKSPACE}/debug.keystore.base64" ]; then
             base64 -d "${GITHUB_WORKSPACE}/debug.keystore.base64" > "${GITHUB_WORKSPACE}/debug.keystore"
@@ -82,7 +98,10 @@ jobs:
               -dname "CN=Android Debug,O=Android,C=US"
           fi
 
-      - name: Configure release signing keystore
+      - name: Run Unit Tests
+        run: gradle :app:testDebugUnitTest --no-daemon
+
+      - name: Configure Release Keystore ($GITHUB_ENV)
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
           SECRET_STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
@@ -107,22 +126,16 @@ jobs:
             echo "KEY_PASSWORD=yodasave603" >> "$GITHUB_ENV"
           fi
 
-      - name: Make gradlew executable
-        run: chmod +x gradlew
+      - name: Build Release APK & AAB
+        run: gradle :app:assembleRelease :app:bundleRelease --no-daemon
 
-      - name: Run unit tests
-        run: ./gradlew :app:testDebugUnitTest --tests "com.example.ExampleUnitTest" --no-daemon
-
-      - name: Build Debug and Release APKs
-        run: ./gradlew :app:assembleDebug :app:assembleRelease --no-daemon
-
-      - name: Package versioned APKs and build information
+      - name: Package Release Assets + SHA-256
         run: |
-          mkdir -p release-artifacts
+          mkdir -p release-assets
           RELEASE_APK=$(find app/build/outputs/apk/release -maxdepth 2 -name "*.apk" | head -n 1)
-          DEBUG_APK=$(find app/build/outputs/apk/debug -maxdepth 2 -name "*.apk" | head -n 1)
-          cp "$RELEASE_APK" "release-artifacts/YodaSave-v${VERSION_NAME}-release.apk"
-          cp "$DEBUG_APK" "release-artifacts/YodaSave-v${VERSION_NAME}-debug.apk"
+          RELEASE_AAB=$(find app/build/outputs/bundle/release -maxdepth 2 -name "*.aab" | head -n 1)
+          cp "$RELEASE_APK" "release-assets/YodaSave-v${VERSION_NAME}-release.apk"
+          cp "$RELEASE_AAB" "release-assets/YodaSave-v${VERSION_NAME}-release.aab"
           printf '%s\n' \
             "App: YodaSave (TikTok Downloader)" \
             "Developer: 603 (Yoda)" \
@@ -132,23 +145,24 @@ jobs:
             "Git Commit: ${GIT_SHA}" \
             "Build Timestamp: ${BUILD_TIME}" \
             "Min SDK: Android 10+ Recommended (API 24+ Supported)" \
-            > release-artifacts/build-info.txt
-          (cd release-artifacts && sha256sum *.apk > checksums.txt)
+            > release-assets/build-info.txt
+          (cd release-assets && sha256sum *.apk *.aab > sha256sums.txt)
 
-      - name: Upload downloadable APK artifacts
+      - name: Upload Workflow Artifacts (30 days)
         uses: actions/upload-artifact@v4
         with:
-          name: YodaSave-v${{ env.VERSION_NAME }}-apks
-          path: release-artifacts/
-          retention-days: 90
+          name: YodaSave-v${{ env.VERSION_NAME }}-release-assets
+          path: release-assets/
+          retention-days: 30
 
-      - name: Create GitHub Release on version tag
-        if: startsWith(github.ref, 'refs/tags/v')
+      - name: Create GitHub Release (Public APK/AAB download)
+        if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
         uses: softprops/action-gh-release@v2
         with:
-          name: YodaSave ${{ github.ref_name }}
+          tag_name: ${{ env.RELEASE_TAG }}
+          name: YodaSave ${{ env.RELEASE_TAG }}
           body: |
-            ## YodaSave ${{ github.ref_name }}
+            ## YodaSave ${{ env.RELEASE_TAG }}
             **Developer:** 603 (Yoda) — *For educational purposes only*
 
             ### Build Information
@@ -156,7 +170,7 @@ jobs:
             - **Commit:** `${{ env.GIT_SHA }}`
             - **Built:** `${{ env.BUILD_TIME }}`
           files: |
-            release-artifacts/YodaSave-v${{ env.VERSION_NAME }}-release.apk
-            release-artifacts/YodaSave-v${{ env.VERSION_NAME }}-debug.apk
-            release-artifacts/build-info.txt
-            release-artifacts/checksums.txt
+            release-assets/YodaSave-v${{ env.VERSION_NAME }}-release.apk
+            release-assets/YodaSave-v${{ env.VERSION_NAME }}-release.aab
+            release-assets/build-info.txt
+            release-assets/sha256sums.txt
