@@ -1,29 +1,16 @@
-name: Android APK Build & Release
+name: Build & Release Android APK
 
 on:
   push:
-    branches:
-      - main
-      - master
-    tags:
-      - 'v*.*.*'
-  pull_request:
-    branches:
-      - main
-      - master
+    branches: [ '**' ]
+    tags: [ 'v*' ]
   workflow_dispatch:
-    inputs:
-      release_tag:
-        description: 'Optional release tag (e.g. v1.0.0) for GitHub Release'
-        required: false
-        default: ''
 
 permissions:
   contents: write
 
 jobs:
-  build-and-release:
-    name: Build & Release YodaSave APK/AAB
+  build-apk:
     runs-on: ubuntu-latest
 
     steps:
@@ -36,19 +23,22 @@ jobs:
           distribution: temurin
           java-version: '21'
 
-      - name: Set up Android SDK 36
+      - name: Set up Android SDK
         uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
 
-      - name: Accept SDK licenses & install Android 36.1
+      - name: Accept SDK licenses & install Android 36 SDK
         run: |
-          SDK_ROOT="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
-          SDKMANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
-          if [ -x "$SDKMANAGER" ]; then
-            yes | "$SDKMANAGER" --licenses >/dev/null 2>&1 || true
-            "$SDKMANAGER" --install "platform-tools" "platforms;android-36" "platforms;android-36.1" "build-tools;36.0.0" || true
+          SDKMANAGER="${ANDROID_HOME:-$ANDROID_SDK_ROOT}/cmdline-tools/latest/bin/sdkmanager"
+          if [ ! -x "$SDKMANAGER" ]; then
+            SDKMANAGER="$(command -v sdkmanager)"
           fi
+          yes | "$SDKMANAGER" --licenses >/dev/null 2>&1 || true
+          "$SDKMANAGER" "platforms;android-36" "build-tools;36.0.0"
+          "$SDKMANAGER" "platforms;android-36.1" || true
 
-      - name: Set up Gradle 9.3.1
+      - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '9.3.1'
@@ -57,15 +47,10 @@ jobs:
         run: |
           GIT_SHA=$(git rev-parse --short HEAD)
           BUILD_TIME=$(date -u +"%Y-%m-%d %H:%M UTC")
-          INPUT_TAG="${{ github.event.inputs.release_tag }}"
           if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
             RAW_TAG="${GITHUB_REF_NAME#v}"
             VERSION_NAME="${RAW_TAG}"
             RELEASE_TAG="${GITHUB_REF_NAME}"
-          elif [ -n "$INPUT_TAG" ]; then
-            RAW_TAG="${INPUT_TAG#v}"
-            VERSION_NAME="${RAW_TAG}"
-            RELEASE_TAG="v${RAW_TAG}"
           else
             VERSION_NAME="1.0.${GITHUB_RUN_NUMBER}"
             RELEASE_TAG="v${VERSION_NAME}"
@@ -84,58 +69,37 @@ jobs:
           echo "BUILD_TIME=${BUILD_TIME}" >> "$GITHUB_ENV"
           echo "GIT_SHA=${GIT_SHA}" >> "$GITHUB_ENV"
 
-      - name: Restore debug keystore
+      - name: Prepare debug keystore
         run: |
-          if [ -f "${GITHUB_WORKSPACE}/debug.keystore.base64" ]; then
-            base64 -d "${GITHUB_WORKSPACE}/debug.keystore.base64" > "${GITHUB_WORKSPACE}/debug.keystore"
-          elif [ ! -f "${GITHUB_WORKSPACE}/debug.keystore" ]; then
-            keytool -genkeypair -v \
-              -keystore "${GITHUB_WORKSPACE}/debug.keystore" \
-              -storepass "android" \
-              -alias "androiddebugkey" \
-              -keypass "android" \
-              -keyalg RSA -keysize 2048 -validity 10000 \
-              -dname "CN=Android Debug,O=Android,C=US"
+          if [ -f debug.keystore.base64 ]; then
+            base64 -d debug.keystore.base64 > debug.keystore
+          elif [ ! -f debug.keystore ]; then
+            keytool -genkeypair -v -keystore debug.keystore -storepass android \
+              -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 \
+              -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
           fi
 
       - name: Run Unit Tests
         run: gradle :app:testDebugUnitTest --no-daemon
 
-      - name: Configure Release Keystore ($GITHUB_ENV)
+      - name: Build APK & AAB
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
-          SECRET_STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
-          SECRET_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
-        run: |
-          if [ -n "$KEYSTORE_BASE64" ] && [ -n "$SECRET_STORE_PASSWORD" ] && [ -n "$SECRET_KEY_PASSWORD" ]; then
-            echo "$KEYSTORE_BASE64" | base64 -d > "${GITHUB_WORKSPACE}/my-upload-key.jks"
-            echo "KEYSTORE_PATH=${GITHUB_WORKSPACE}/my-upload-key.jks" >> "$GITHUB_ENV"
-            echo "STORE_PASSWORD=${SECRET_STORE_PASSWORD}" >> "$GITHUB_ENV"
-            echo "KEY_PASSWORD=${SECRET_KEY_PASSWORD}" >> "$GITHUB_ENV"
-          else
-            echo "No release keystore secret configured; generating ephemeral CI upload keystore."
-            keytool -genkeypair -v \
-              -keystore "${GITHUB_WORKSPACE}/my-upload-key.jks" \
-              -storepass "yodasave603" \
-              -alias "upload" \
-              -keypass "yodasave603" \
-              -keyalg RSA -keysize 2048 -validity 10000 \
-              -dname "CN=603 Yoda, OU=YodaSave, O=603, L=Unknown, S=Unknown, C=US"
-            echo "KEYSTORE_PATH=${GITHUB_WORKSPACE}/my-upload-key.jks" >> "$GITHUB_ENV"
-            echo "STORE_PASSWORD=yodasave603" >> "$GITHUB_ENV"
-            echo "KEY_PASSWORD=yodasave603" >> "$GITHUB_ENV"
-          fi
-
-      - name: Build Release APK & AAB
-        run: gradle :app:assembleRelease :app:bundleRelease --no-daemon
-
-      - name: Package Release Assets + SHA-256
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
           mkdir -p release-assets
-          RELEASE_APK=$(find app/build/outputs/apk/release -maxdepth 2 -name "*.apk" | head -n 1)
-          RELEASE_AAB=$(find app/build/outputs/bundle/release -maxdepth 2 -name "*.aab" | head -n 1)
-          cp "$RELEASE_APK" "release-assets/YodaSave-v${VERSION_NAME}-release.apk"
-          cp "$RELEASE_AAB" "release-assets/YodaSave-v${VERSION_NAME}-release.aab"
+          if [ -n "$KEYSTORE_BASE64" ] && [ -n "$STORE_PASSWORD" ] && [ -n "$KEY_PASSWORD" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > my-upload-key.jks
+            export KEYSTORE_PATH="$PWD/my-upload-key.jks"
+            gradle assembleRelease bundleRelease --no-daemon --stacktrace
+            cp app/build/outputs/apk/release/app-release.apk "release-assets/yodasave-v${VERSION_NAME}-release.apk"
+            cp app/build/outputs/bundle/release/app-release.aab "release-assets/yodasave-v${VERSION_NAME}-release.aab"
+          else
+            gradle assembleDebug bundleDebug --no-daemon --stacktrace
+            cp app/build/outputs/apk/debug/app-debug.apk "release-assets/yodasave-v${VERSION_NAME}-debug.apk"
+            cp app/build/outputs/bundle/debug/app-debug.aab "release-assets/yodasave-v${VERSION_NAME}-debug.aab"
+          fi
           printf '%s\n' \
             "App: YodaSave (TikTok Downloader)" \
             "Developer: 603 (Yoda)" \
@@ -144,33 +108,27 @@ jobs:
             "Version Code: ${VERSION_CODE}" \
             "Git Commit: ${GIT_SHA}" \
             "Build Timestamp: ${BUILD_TIME}" \
-            "Min SDK: Android 10+ Recommended (API 24+ Supported)" \
             > release-assets/build-info.txt
           (cd release-assets && sha256sum *.apk *.aab > sha256sums.txt)
 
-      - name: Upload Workflow Artifacts (30 days)
+      - name: Upload APK & AAB artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: YodaSave-v${{ env.VERSION_NAME }}-release-assets
+          name: yodasave-packages
           path: release-assets/
           retention-days: 30
 
-      - name: Create GitHub Release (Public APK/AAB download)
-        if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
+      - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
           tag_name: ${{ env.RELEASE_TAG }}
+          target_commitish: ${{ github.sha }}
           name: YodaSave ${{ env.RELEASE_TAG }}
-          body: |
-            ## YodaSave ${{ env.RELEASE_TAG }}
-            **Developer:** 603 (Yoda) — *For educational purposes only*
-
-            ### Build Information
-            - **Version:** `${{ env.VERSION_NAME }}` (Code `${{ env.VERSION_CODE }}`)
-            - **Commit:** `${{ env.GIT_SHA }}`
-            - **Built:** `${{ env.BUILD_TIME }}`
           files: |
-            release-assets/YodaSave-v${{ env.VERSION_NAME }}-release.apk
-            release-assets/YodaSave-v${{ env.VERSION_NAME }}-release.aab
+            release-assets/yodasave-*.apk
+            release-assets/yodasave-*.aab
             release-assets/build-info.txt
             release-assets/sha256sums.txt
+          generate_release_notes: true
