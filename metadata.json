@@ -1,0 +1,6 @@
+{
+  "name": "YodaSave",
+  "description": "Glassmorphism TikTok Video & Audio Downloader for Android 10+ by 603 (Yoda), featuring HD watermark-free downloads, real-time animated progress, Media3 preview, and automated GitHub Actions APK releases.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
