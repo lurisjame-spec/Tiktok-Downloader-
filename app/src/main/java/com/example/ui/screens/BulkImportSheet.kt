@@ -8,12 +8,10 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -50,11 +48,12 @@ import com.example.ui.components.PrismPrimaryButton
 import com.example.ui.theme.ErrorCrimson
 import com.example.ui.theme.GlassBorderSubtle
 import com.example.ui.theme.ObsidianBg
-import com.example.ui.theme.PrismCoral
 import com.example.ui.theme.PrismCyan
+import com.example.ui.theme.SuccessEmerald
 import com.example.ui.theme.TextMuted
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
+import com.example.ui.theme.WarningAmber
 import com.example.ui.viewmodel.QueueUiExtras
 import com.example.util.BulkUrlParser
 
@@ -87,25 +86,26 @@ fun BulkImportDialog(
   ) {
     GlassCard(
       elevated = true,
-      modifier = Modifier.fillMaxWidth(0.94f),
+      cornerRadius = 28.dp,
+      modifier = Modifier.fillMaxWidth(0.92f),
     ) {
       Column(
         modifier = Modifier.verticalScroll(rememberScrollState()),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
       ) {
         Row(
           modifier = Modifier.fillMaxWidth(),
           verticalAlignment = Alignment.CenterVertically,
           horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-          Column {
+          Column(modifier = Modifier.weight(1f)) {
             Text(
-              text = "Bulk Link Importer",
+              text = "Bulk Import",
               style = MaterialTheme.typography.titleLarge,
               color = TextPrimary,
             )
             Text(
-              text = "Supports 100–500+ links via paste or .TXT",
+              text = "Paste multiple links or import a .TXT file",
               style = MaterialTheme.typography.bodyMedium,
               color = TextSecondary,
             )
@@ -127,14 +127,13 @@ fun BulkImportDialog(
           GlassActionChip(
             text = "HD MP4",
             selected = extras.bulkFormat == DownloadFormat.MP4_HD,
-            accentColor = PrismCyan,
             onClick = { onSelectFormat(DownloadFormat.MP4_HD) },
             modifier = Modifier.weight(1f).testTag("bulk_format_mp4"),
             leadingIcon = {
               Icon(
                 imageVector = Icons.Rounded.Hd,
                 contentDescription = null,
-                tint = PrismCyan,
+                tint = if (extras.bulkFormat == DownloadFormat.MP4_HD) Color.White else TextSecondary,
                 modifier = Modifier.size(18.dp),
               )
             },
@@ -142,14 +141,14 @@ fun BulkImportDialog(
           GlassActionChip(
             text = "MP3 Audio",
             selected = extras.bulkFormat == DownloadFormat.MP3_AUDIO,
-            accentColor = PrismCoral,
             onClick = { onSelectFormat(DownloadFormat.MP3_AUDIO) },
             modifier = Modifier.weight(1f).testTag("bulk_format_mp3"),
             leadingIcon = {
               Icon(
                 imageVector = Icons.Rounded.MusicNote,
                 contentDescription = null,
-                tint = PrismCoral,
+                tint =
+                  if (extras.bulkFormat == DownloadFormat.MP3_AUDIO) Color.White else TextSecondary,
                 modifier = Modifier.size(18.dp),
               )
             },
@@ -160,16 +159,16 @@ fun BulkImportDialog(
           Row(
             modifier =
               Modifier.fillMaxWidth()
-                .clip(RoundedCornerShape(14.dp))
+                .clip(RoundedCornerShape(18.dp))
                 .background(Color.White.copy(alpha = 0.05f))
                 .clickable { onToggleWatermarkFree() }
-                .padding(horizontal = 12.dp, vertical = 8.dp),
+                .padding(horizontal = 14.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
           ) {
             Text(
-              text = "Watermark-Free HD (where permitted)",
-              style = MaterialTheme.typography.bodyMedium,
+              text = "No Watermark HD",
+              style = MaterialTheme.typography.titleMedium,
               color = TextPrimary,
             )
             Switch(
@@ -177,8 +176,10 @@ fun BulkImportDialog(
               onCheckedChange = { onToggleWatermarkFree() },
               colors =
                 SwitchDefaults.colors(
-                  checkedThumbColor = ObsidianBg,
-                  checkedTrackColor = PrismCyan,
+                  checkedThumbColor = Color.White,
+                  checkedTrackColor = SuccessEmerald,
+                  uncheckedThumbColor = TextSecondary,
+                  uncheckedTrackColor = Color.White.copy(alpha = 0.16f),
                 ),
             )
           }
@@ -195,15 +196,16 @@ fun BulkImportDialog(
               color = TextMuted,
             )
           },
-          shape = RoundedCornerShape(18.dp),
+          shape = RoundedCornerShape(20.dp),
           colors =
             OutlinedTextFieldDefaults.colors(
-              focusedBorderColor = PrismCyan,
+              focusedBorderColor = Color.White.copy(alpha = 0.35f),
               unfocusedBorderColor = GlassBorderSubtle,
-              focusedContainerColor = Color.White.copy(alpha = 0.05f),
-              unfocusedContainerColor = Color.White.copy(alpha = 0.03f),
+              focusedContainerColor = Color.White.copy(alpha = 0.08f),
+              unfocusedContainerColor = Color.White.copy(alpha = 0.05f),
               focusedTextColor = TextPrimary,
               unfocusedTextColor = TextPrimary,
+              cursorColor = Color.White,
             ),
         )
 
@@ -216,7 +218,7 @@ fun BulkImportDialog(
             if (livePreviewStats.duplicateInBatchCount > 0) {
               GlassBadge(
                 text = "${livePreviewStats.duplicateInBatchCount} dupes",
-                accentColor = PrismCoral,
+                accentColor = WarningAmber,
               )
             }
             if (livePreviewStats.invalidCount > 0) {
@@ -243,20 +245,19 @@ fun BulkImportDialog(
           GlassActionChip(
             text = "Import .TXT",
             onClick = { txtPickerLauncher.launch(arrayOf("text/plain")) },
-            accentColor = PrismCoral,
             modifier = Modifier.weight(1f).testTag("import_txt_button"),
             leadingIcon = {
               Icon(
                 imageVector = Icons.Rounded.Description,
                 contentDescription = null,
-                tint = PrismCoral,
+                tint = Color.White,
                 modifier = Modifier.size(18.dp),
               )
             },
           )
 
           PrismPrimaryButton(
-            text = if (extras.isImporting) "Queuing…" else "Queue & Start",
+            text = if (extras.isImporting) "Queuing…" else "Add to Queue",
             enabled = !extras.isImporting,
             onClick = onImportText,
             modifier = Modifier.weight(1.2f).testTag("queue_bulk_submit_button"),

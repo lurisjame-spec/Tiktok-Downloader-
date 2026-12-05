@@ -1,6 +1,5 @@
 package com.example.ui.screens
 
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -30,6 +29,7 @@ import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.VideoLibrary
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -48,8 +48,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -65,9 +66,7 @@ import com.example.ui.components.Media3PreviewPlayer
 import com.example.ui.theme.ErrorCrimson
 import com.example.ui.theme.ObsidianBg
 import com.example.ui.theme.ObsidianSurface
-import com.example.ui.theme.PrismCoral
 import com.example.ui.theme.PrismCyan
-import com.example.ui.theme.SuccessEmerald
 import com.example.ui.theme.TextMuted
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
@@ -94,9 +93,9 @@ fun HistoryVaultScreen(
   Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
     Column(
       modifier =
-        Modifier.widthIn(max = 640.dp)
+        Modifier.widthIn(max = 580.dp)
           .fillMaxSize()
-          .padding(horizontal = 18.dp, vertical = 14.dp),
+          .padding(horizontal = 20.dp, vertical = 16.dp),
       verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
       Row(
@@ -104,18 +103,12 @@ fun HistoryVaultScreen(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
       ) {
-        Column {
-          Text(
-            text = "Media Vault",
-            style = MaterialTheme.typography.headlineMedium,
-            color = TextPrimary,
-          )
-          Text(
-            text = "${items.size} saved in Gallery & Music",
-            style = MaterialTheme.typography.bodyMedium,
-            color = TextSecondary,
-          )
-        }
+        Text(
+          text = "Saved",
+          style = MaterialTheme.typography.displayLarge,
+          color = TextPrimary,
+          fontWeight = FontWeight.Bold,
+        )
         if (items.isNotEmpty()) {
           IconButton(
             onClick = { showClearConfirm = true },
@@ -123,8 +116,8 @@ fun HistoryVaultScreen(
           ) {
             Icon(
               imageVector = Icons.Rounded.DeleteSweep,
-              contentDescription = "Clear download history",
-              tint = ErrorCrimson,
+              contentDescription = "Clear history",
+              tint = TextSecondary,
             )
           }
         }
@@ -138,7 +131,6 @@ fun HistoryVaultScreen(
           GlassActionChip(
             text = filter.label,
             selected = currentFilter == filter,
-            accentColor = if (filter == HistoryFilter.AUDIO) PrismCoral else PrismCyan,
             onClick = { onSelectFilter(filter) },
             modifier = Modifier.testTag("filter_${filter.name}"),
           )
@@ -146,37 +138,44 @@ fun HistoryVaultScreen(
       }
 
       if (items.isEmpty()) {
-        GlassCard(modifier = Modifier.fillMaxWidth()) {
+        GlassCard(contentPadding = PaddingValues(28.dp), modifier = Modifier.fillMaxWidth()) {
           Column(
-            modifier = Modifier.fillMaxWidth().padding(vertical = 18.dp),
+            modifier = Modifier.fillMaxWidth(),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
           ) {
-            Image(
-              painter = painterResource(id = R.drawable.img_glass_empty_state_1796450971646),
-              contentDescription = "Empty vault illustration",
-              contentScale = ContentScale.Crop,
+            Box(
               modifier =
-                Modifier.fillMaxWidth()
-                  .height(140.dp)
-                  .clip(RoundedCornerShape(16.dp)),
-            )
+                Modifier.size(56.dp)
+                  .clip(CircleShape)
+                  .background(Color.White.copy(alpha = 0.10f))
+                  .border(0.75.dp, Color.White.copy(alpha = 0.25f), CircleShape),
+              contentAlignment = Alignment.Center,
+            ) {
+              Icon(
+                imageVector = Icons.Rounded.VideoLibrary,
+                contentDescription = null,
+                tint = Color.White,
+                modifier = Modifier.size(26.dp),
+              )
+            }
             Text(
               text = stringResource(R.string.empty_history_title),
-              style = MaterialTheme.typography.titleLarge,
+              style = MaterialTheme.typography.titleMedium,
               color = TextPrimary,
             )
             Text(
               text = stringResource(R.string.empty_history_subtitle),
               style = MaterialTheme.typography.bodyMedium,
               color = TextSecondary,
+              textAlign = TextAlign.Center,
             )
           }
         }
       } else {
         LazyColumn(
           modifier = Modifier.fillMaxSize(),
-          contentPadding = PaddingValues(bottom = 18.dp),
+          contentPadding = PaddingValues(bottom = 92.dp),
           verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
           items(items, key = { it.id }) { record ->
@@ -235,7 +234,7 @@ fun HistoryVaultScreen(
             modifier =
               Modifier.fillMaxWidth()
                 .aspectRatio(16f / 10f)
-                .clip(RoundedCornerShape(16.dp)),
+                .clip(RoundedCornerShape(18.dp)),
           )
         }
       }
@@ -246,10 +245,10 @@ fun HistoryVaultScreen(
     AlertDialog(
       onDismissRequest = { showClearConfirm = false },
       containerColor = ObsidianSurface,
-      title = { Text("Clear Download History?", color = TextPrimary) },
+      title = { Text("Clear History?", color = TextPrimary) },
       text = {
         Text(
-          "This removes entries from YodaSave Vault history. Files already saved in Gallery/Music stay on your device.",
+          "Files already saved to your device remain untouched.",
           color = TextSecondary,
         )
       },
@@ -285,109 +284,93 @@ private fun VaultHistoryCard(
 
   GlassCard(
     contentPadding = PaddingValues(14.dp),
+    cornerRadius = 24.dp,
     modifier = Modifier.fillMaxWidth().testTag("vault_item_${record.id}"),
   ) {
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-      Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
+    Row(
+      modifier = Modifier.fillMaxWidth(),
+      verticalAlignment = Alignment.CenterVertically,
+    ) {
+      Box(
+        modifier =
+          Modifier.size(width = 68.dp, height = 82.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(ObsidianBg)
+            .clickable(onClick = onPlay),
+        contentAlignment = Alignment.Center,
       ) {
+        AsyncImage(
+          model = record.coverUrl,
+          contentDescription = "Saved media cover",
+          contentScale = ContentScale.Crop,
+          modifier = Modifier.fillMaxSize(),
+        )
         Box(
           modifier =
-            Modifier.size(width = 76.dp, height = 92.dp)
-              .clip(RoundedCornerShape(14.dp))
-              .background(ObsidianBg)
-              .clickable(onClick = onPlay),
+            Modifier.size(32.dp)
+              .clip(CircleShape)
+              .background(Color.White.copy(alpha = 0.24f)),
           contentAlignment = Alignment.Center,
         ) {
-          AsyncImage(
-            model = record.coverUrl,
-            contentDescription = "Saved media cover",
-            contentScale = ContentScale.Crop,
-            modifier = Modifier.fillMaxSize(),
-          )
-          Box(
-            modifier =
-              Modifier.size(34.dp)
-                .clip(CircleShape)
-                .background(Color.Black.copy(alpha = 0.6f))
-                .border(1.dp, PrismCyan, CircleShape),
-            contentAlignment = Alignment.Center,
-          ) {
-            Icon(
-              imageVector =
-                if (format.isAudio) Icons.Rounded.MusicNote else Icons.Rounded.PlayArrow,
-              contentDescription = "Play saved media",
-              tint = TextPrimary,
-              modifier = Modifier.size(20.dp),
-            )
-          }
-        }
-
-        Spacer(modifier = Modifier.width(12.dp))
-
-        Column(
-          modifier = Modifier.weight(1f),
-          verticalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-          Text(
-            text = record.title,
-            style = MaterialTheme.typography.titleMedium,
-            color = TextPrimary,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-          )
-          Text(
-            text =
-              if (record.authorHandle.isNotBlank()) "${record.authorName} · ${record.authorHandle}"
-              else record.authorName,
-            style = MaterialTheme.typography.bodyMedium,
-            color = TextSecondary,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-          )
-          Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            GlassBadge(
-              text = format.shortTag,
-              accentColor = if (format.isAudio) PrismCoral else PrismCyan,
-            )
-            if (record.isWatermarkFree) {
-              GlassBadge(text = "No WM", accentColor = SuccessEmerald)
-            }
-          }
-          Text(
-            text =
-              "${Formatters.formatBytes(record.fileSizeBytes)} · ${Formatters.formatTimestamp(record.createdAt)}",
-            style = MaterialTheme.typography.labelSmall,
-            color = TextMuted,
+          Icon(
+            imageVector =
+              if (format.isAudio) Icons.Rounded.MusicNote else Icons.Rounded.PlayArrow,
+            contentDescription = "Play saved media",
+            tint = Color.White,
+            modifier = Modifier.size(18.dp),
           )
         }
       }
 
-      Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.End,
-        verticalAlignment = Alignment.CenterVertically,
+      Spacer(modifier = Modifier.width(12.dp))
+
+      Column(
+        modifier = Modifier.weight(1f),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
       ) {
-        IconButton(onClick = onOpenGallery) {
+        Text(
+          text = record.title,
+          style = MaterialTheme.typography.titleMedium,
+          color = TextPrimary,
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis,
+        )
+        Text(
+          text =
+            "${format.shortTag} · ${Formatters.formatBytes(record.fileSizeBytes)}",
+          style = MaterialTheme.typography.bodyMedium,
+          color = TextSecondary,
+        )
+        Text(
+          text = Formatters.formatTimestamp(record.createdAt),
+          style = MaterialTheme.typography.labelSmall,
+          color = TextMuted,
+        )
+      }
+
+      Row(verticalAlignment = Alignment.CenterVertically) {
+        IconButton(onClick = onOpenGallery, modifier = Modifier.size(40.dp)) {
           Icon(
             imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
             contentDescription = stringResource(R.string.btn_open_gallery),
-            tint = PrismCyan,
+            tint = Color.White,
+            modifier = Modifier.size(18.dp),
           )
         }
-        IconButton(onClick = onShare) {
+        IconButton(onClick = onShare, modifier = Modifier.size(40.dp)) {
           Icon(
             imageVector = Icons.Rounded.Share,
             contentDescription = stringResource(R.string.btn_share),
-            tint = TextPrimary,
+            tint = Color.White,
+            modifier = Modifier.size(18.dp),
           )
         }
-        IconButton(onClick = onDelete) {
+        IconButton(onClick = onDelete, modifier = Modifier.size(40.dp)) {
           Icon(
             imageVector = Icons.Rounded.DeleteOutline,
             contentDescription = stringResource(R.string.btn_delete),
-            tint = ErrorCrimson,
+            tint = TextMuted,
+            modifier = Modifier.size(18.dp),
           )
         }
       }

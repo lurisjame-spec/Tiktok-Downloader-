@@ -1,25 +1,25 @@
 package com.example.ui.theme
 
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 
 private val YodaSaveColorScheme =
   darkColorScheme(
-    primary = PrismCyan,
+    primary = Color.White,
     onPrimary = ObsidianBg,
-    primaryContainer = Color(0xFF0E3A46),
-    onPrimaryContainer = PrismCyan,
-    secondary = PrismCoral,
-    onSecondary = TextPrimary,
-    secondaryContainer = Color(0xFF421527),
-    onSecondaryContainer = Color(0xFFFFB2C2),
+    primaryContainer = Color(0x26FFFFFF),
+    onPrimaryContainer = Color.White,
+    secondary = PrismCyan,
+    onSecondary = ObsidianBg,
+    secondaryContainer = Color(0x265AC8FA),
+    onSecondaryContainer = PrismCyan,
     tertiary = PrismViolet,
-    onTertiary = TextPrimary,
+    onTertiary = Color.White,
     background = ObsidianBg,
     onBackground = TextPrimary,
     surface = ObsidianSurface,
@@ -28,14 +28,14 @@ private val YodaSaveColorScheme =
     onSurfaceVariant = TextSecondary,
     outline = GlassBorderSubtle,
     error = ErrorCrimson,
-    onError = TextPrimary,
+    onError = Color.White,
   )
 
 private val YodaSaveShapes =
   Shapes(
-    small = RoundedCornerShape(12.dp),
-    medium = RoundedCornerShape(20.dp),
-    large = RoundedCornerShape(28.dp),
+    small = RoundedCornerShape(14.dp),
+    medium = RoundedCornerShape(24.dp),
+    large = RoundedCornerShape(30.dp),
   )
 
 @Composable

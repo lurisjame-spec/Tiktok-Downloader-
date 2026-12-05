@@ -13,7 +13,6 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -41,18 +40,15 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
-import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material.icons.rounded.Bolt
+import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentPaste
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.ErrorOutline
-import androidx.compose.material.icons.rounded.Hd
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Share
-import androidx.compose.material.icons.rounded.Verified
 import androidx.compose.material.icons.rounded.Videocam
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -73,10 +69,10 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
@@ -94,9 +90,7 @@ import com.example.ui.components.RingVisualState
 import com.example.ui.theme.ErrorCrimson
 import com.example.ui.theme.GlassBorderSubtle
 import com.example.ui.theme.ObsidianBg
-import com.example.ui.theme.PrismCoral
 import com.example.ui.theme.PrismCyan
-import com.example.ui.theme.PrismViolet
 import com.example.ui.theme.SuccessEmerald
 import com.example.ui.theme.TextMuted
 import com.example.ui.theme.TextPrimary
@@ -129,36 +123,24 @@ fun DownloaderScreen(
   Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
     Column(
       modifier =
-        Modifier.widthIn(max = 620.dp)
+        Modifier.widthIn(max = 580.dp)
           .fillMaxWidth()
           .verticalScroll(scrollState)
-          .padding(horizontal = 18.dp, vertical = 14.dp),
+          .padding(horizontal = 20.dp, vertical = 16.dp),
       verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-      // Header Bar
-      Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
-      ) {
-        Column {
-          Text(
-            text = stringResource(R.string.app_name),
-            style = MaterialTheme.typography.headlineMedium,
-            color = TextPrimary,
-          )
-          Text(
-            text = stringResource(R.string.educational_notice),
-            style = MaterialTheme.typography.bodyMedium,
-            color = TextSecondary,
-          )
-        }
-        GlassBadge(text = "Android 10+", accentColor = PrismCyan)
-      }
+      // Minimal iOS-style Large Title
+      Text(
+        text = stringResource(R.string.app_name),
+        style = MaterialTheme.typography.displayLarge,
+        color = TextPrimary,
+        fontWeight = FontWeight.Bold,
+        modifier = Modifier.padding(top = 4.dp, bottom = 2.dp),
+      )
 
-      // URL Input Glass Card
-      GlassCard(elevated = true) {
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+      // Clean iPhone Frosted Input Card
+      GlassCard(elevated = true, cornerRadius = 28.dp) {
+        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
           OutlinedTextField(
             value = uiState.urlInput,
             onValueChange = onUrlChanged,
@@ -172,16 +154,16 @@ fun DownloaderScreen(
               )
             },
             singleLine = true,
-            shape = RoundedCornerShape(18.dp),
+            shape = RoundedCornerShape(999.dp),
             colors =
               OutlinedTextFieldDefaults.colors(
-                focusedBorderColor = PrismCyan,
+                focusedBorderColor = Color.White.copy(alpha = 0.35f),
                 unfocusedBorderColor = GlassBorderSubtle,
-                focusedContainerColor = Color.White.copy(alpha = 0.06f),
-                unfocusedContainerColor = Color.White.copy(alpha = 0.04f),
+                focusedContainerColor = Color.White.copy(alpha = 0.08f),
+                unfocusedContainerColor = Color.White.copy(alpha = 0.05f),
                 focusedTextColor = TextPrimary,
                 unfocusedTextColor = TextPrimary,
-                cursorColor = PrismCyan,
+                cursorColor = Color.White,
               ),
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
             keyboardActions =
@@ -214,7 +196,7 @@ fun DownloaderScreen(
                     if (!clipText.isNullOrBlank()) {
                       onUrlChanged(clipText)
                     } else {
-                      onShowMessage("Clipboard is empty. Copy a TikTok link first.")
+                      onShowMessage("Clipboard is empty.")
                     }
                   },
                   modifier = Modifier.testTag("paste_url_button"),
@@ -222,51 +204,42 @@ fun DownloaderScreen(
                   Icon(
                     imageVector = Icons.Rounded.ContentPaste,
                     contentDescription = stringResource(R.string.btn_paste),
-                    tint = PrismCyan,
+                    tint = Color.White,
                   )
                 }
               }
             },
           )
 
-          // Watermark preference toggle
           Row(
             modifier =
               Modifier.fillMaxWidth()
-                .clip(RoundedCornerShape(14.dp))
-                .background(Color.White.copy(alpha = 0.04f))
+                .clip(RoundedCornerShape(18.dp))
+                .background(Color.White.copy(alpha = 0.05f))
                 .clickable { onToggleWatermarkFree() }
-                .padding(horizontal = 12.dp, vertical = 8.dp),
+                .padding(horizontal = 14.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
           ) {
-            Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
-              Text(
-                text = "Prefer Watermark-Free HD",
-                style = MaterialTheme.typography.titleMedium,
-                color = TextPrimary,
-              )
-              Text(
-                text = "Applied where technically & legally permitted",
-                style = MaterialTheme.typography.bodyMedium,
-                color = TextMuted,
-              )
-            }
+            Text(
+              text = "No Watermark HD",
+              style = MaterialTheme.typography.titleMedium,
+              color = TextPrimary,
+            )
             Switch(
               checked = uiState.preferWatermarkFree,
               onCheckedChange = { onToggleWatermarkFree() },
               modifier = Modifier.testTag("watermark_toggle"),
               colors =
                 SwitchDefaults.colors(
-                  checkedThumbColor = ObsidianBg,
-                  checkedTrackColor = PrismCyan,
+                  checkedThumbColor = Color.White,
+                  checkedTrackColor = SuccessEmerald,
                   uncheckedThumbColor = TextSecondary,
-                  uncheckedTrackColor = Color.White.copy(alpha = 0.14f),
+                  uncheckedTrackColor = Color.White.copy(alpha = 0.16f),
                 ),
             )
           }
 
-          // Primary CTA Row: Preview vs One-Click HD Download
           Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -278,13 +251,12 @@ fun DownloaderScreen(
                 onAnalyzeClick()
               },
               selected = uiState.analysisState is AnalysisUiState.Ready,
-              accentColor = PrismCyan,
-              modifier = Modifier.weight(1f).testTag("analyze_button"),
+              modifier = Modifier.weight(0.9f).testTag("analyze_button"),
               leadingIcon = {
                 Icon(
-                  imageVector = Icons.Rounded.Videocam,
+                  imageVector = Icons.Rounded.PlayArrow,
                   contentDescription = null,
-                  tint = PrismCyan,
+                  tint = Color.White,
                   modifier = Modifier.size(18.dp),
                 )
               },
@@ -299,10 +271,10 @@ fun DownloaderScreen(
               enabled =
                 uiState.downloadState !is DownloadStreamState.Downloading &&
                   uiState.downloadState !is DownloadStreamState.Saving,
-              modifier = Modifier.weight(1.15f).testTag("one_click_download_button"),
+              modifier = Modifier.weight(1.1f).testTag("one_click_download_button"),
               leadingIcon = {
                 Icon(
-                  imageVector = Icons.Rounded.Bolt,
+                  imageVector = Icons.Rounded.ArrowDownward,
                   contentDescription = null,
                   tint = ObsidianBg,
                   modifier = Modifier.size(18.dp),
@@ -313,7 +285,7 @@ fun DownloaderScreen(
         }
       }
 
-      // Active Download Ring Card (animated progress, speed, file size, success & error states)
+      // Download Progress Ring Card
       AnimatedVisibility(
         visible = uiState.downloadState !is DownloadStreamState.Idle,
         enter = fadeIn() + expandVertically(animationSpec = spring(stiffness = Spring.StiffnessMediumLow)),
@@ -333,7 +305,7 @@ fun DownloaderScreen(
       AnimatedContent(
         targetState = uiState.analysisState,
         transitionSpec = { fadeIn().togetherWith(fadeOut()) },
-        label = "analysis_stage",
+        label = "ios_analysis_stage",
       ) { stage ->
         when (stage) {
           AnalysisUiState.Idle -> {
@@ -343,67 +315,51 @@ fun DownloaderScreen(
           AnalysisUiState.Loading -> {
             GlassCard {
               Row(
-                modifier = Modifier.fillMaxWidth().padding(vertical = 22.dp),
+                modifier = Modifier.fillMaxWidth().padding(vertical = 18.dp),
                 horizontalArrangement = Arrangement.Center,
                 verticalAlignment = Alignment.CenterVertically,
               ) {
                 CircularProgressIndicator(
-                  color = PrismCyan,
-                  strokeWidth = 3.dp,
-                  modifier = Modifier.size(28.dp),
+                  color = Color.White,
+                  strokeWidth = 2.5.dp,
+                  modifier = Modifier.size(22.dp),
                 )
-                Spacer(modifier = Modifier.width(14.dp))
-                Column {
-                  Text(
-                    text = "Resolving highest HD stream…",
-                    style = MaterialTheme.typography.titleMedium,
-                    color = TextPrimary,
-                  )
-                  Text(
-                    text = "Fetching video preview & MP3 audio track",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = TextSecondary,
-                  )
-                }
+                Spacer(modifier = Modifier.width(12.dp))
+                Text(
+                  text = "Fetching video…",
+                  style = MaterialTheme.typography.titleMedium,
+                  color = TextPrimary,
+                )
               }
             }
           }
 
           is AnalysisUiState.Error -> {
-            GlassCard(borderColors = listOf(ErrorCrimson.copy(alpha = 0.7f), GlassBorderSubtle)) {
+            GlassCard(borderColors = listOf(ErrorCrimson.copy(alpha = 0.6f), GlassBorderSubtle)) {
               Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                   Icon(
                     imageVector = Icons.Rounded.ErrorOutline,
                     contentDescription = "Error",
                     tint = ErrorCrimson,
-                    modifier = Modifier.size(24.dp),
+                    modifier = Modifier.size(22.dp),
                   )
-                  Spacer(modifier = Modifier.width(10.dp))
+                  Spacer(modifier = Modifier.width(8.dp))
                   Text(
-                    text = "Unable to Resolve Link",
+                    text = "Could Not Load Link",
                     style = MaterialTheme.typography.titleMedium,
                     color = ErrorCrimson,
                   )
                 }
                 Text(
                   text = stage.message,
-                  style = MaterialTheme.typography.bodyLarge,
+                  style = MaterialTheme.typography.bodyMedium,
                   color = TextSecondary,
                 )
                 GlassActionChip(
                   text = stringResource(R.string.btn_retry),
                   onClick = onAnalyzeClick,
-                  accentColor = PrismCyan,
                   modifier = Modifier.testTag("retry_analyze_button"),
-                  leadingIcon = {
-                    Icon(
-                      imageVector = Icons.Rounded.Refresh,
-                      contentDescription = null,
-                      tint = PrismCyan,
-                      modifier = Modifier.size(18.dp),
-                    )
-                  },
                 )
               }
             }
@@ -426,58 +382,45 @@ fun DownloaderScreen(
         }
       }
 
-      Spacer(modifier = Modifier.height(12.dp))
+      Spacer(modifier = Modifier.height(84.dp))
     }
   }
 }
 
 @Composable
 private fun EmptyDownloaderCard() {
-  GlassCard(contentPadding = PaddingValues(0.dp)) {
-    Column {
-      Box(modifier = Modifier.fillMaxWidth().height(176.dp)) {
-        Image(
-          painter = painterResource(id = R.drawable.img_glass_empty_state_1796450971646),
-          contentDescription = "Glass prism media preview artwork",
-          contentScale = ContentScale.Crop,
-          modifier = Modifier.fillMaxSize(),
-        )
-        Box(
-          modifier =
-            Modifier.fillMaxSize()
-              .background(
-                Brush.verticalGradient(
-                  listOf(Color.Transparent, ObsidianBg.copy(alpha = 0.88f))
-                )
-              )
-        )
-        Row(
-          modifier = Modifier.align(Alignment.BottomStart).padding(16.dp),
-          verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-          Icon(
-            imageVector = Icons.Rounded.AutoAwesome,
-            contentDescription = null,
-            tint = PrismCyan,
-            modifier = Modifier.size(18.dp),
-          )
-          Text(
-            text = "Paste any TikTok URL or Share directly from TikTok",
-            style = MaterialTheme.typography.titleMedium,
-            color = TextPrimary,
-          )
-        }
-      }
-
-      Row(
-        modifier = Modifier.fillMaxWidth().padding(16.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+  GlassCard(contentPadding = PaddingValues(28.dp)) {
+    Column(
+      modifier = Modifier.fillMaxWidth(),
+      horizontalAlignment = Alignment.CenterHorizontally,
+      verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+      Box(
+        modifier =
+          Modifier.size(56.dp)
+            .clip(CircleShape)
+            .background(Color.White.copy(alpha = 0.10f))
+            .border(0.75.dp, Color.White.copy(alpha = 0.25f), CircleShape),
+        contentAlignment = Alignment.Center,
       ) {
-        GlassBadge(text = "HD MP4", accentColor = PrismCyan)
-        GlassBadge(text = "MP3 Audio", accentColor = PrismCoral)
-        GlassBadge(text = "Gallery Auto-Save", accentColor = PrismViolet)
+        Icon(
+          imageVector = Icons.Rounded.ArrowDownward,
+          contentDescription = null,
+          tint = Color.White,
+          modifier = Modifier.size(26.dp),
+        )
       }
+      Text(
+        text = "Ready to Save",
+        style = MaterialTheme.typography.titleMedium,
+        color = TextPrimary,
+      )
+      Text(
+        text = "Paste any TikTok link above or share directly from TikTok to preview and save in HD.",
+        style = MaterialTheme.typography.bodyMedium,
+        color = TextSecondary,
+        textAlign = TextAlign.Center,
+      )
     }
   }
 }
@@ -496,9 +439,8 @@ private fun MediaPreviewGlassCard(
 ) {
   val availableFormats = metadata.availableFormats(preferWatermarkFree)
 
-  GlassCard(elevated = true) {
+  GlassCard(elevated = true, cornerRadius = 28.dp) {
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-      // Author Header + Badges
       Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
@@ -513,10 +455,9 @@ private fun MediaPreviewGlassCard(
             contentDescription = "Creator avatar",
             contentScale = ContentScale.Crop,
             modifier =
-              Modifier.size(40.dp)
+              Modifier.size(38.dp)
                 .clip(CircleShape)
-                .background(Color.White.copy(alpha = 0.10f))
-                .border(1.dp, PrismCyan.copy(alpha = 0.6f), CircleShape),
+                .background(Color.White.copy(alpha = 0.10f)),
           )
           Spacer(modifier = Modifier.width(10.dp))
           Column {
@@ -530,34 +471,24 @@ private fun MediaPreviewGlassCard(
             if (metadata.authorHandle.isNotBlank()) {
               Text(
                 text = metadata.authorHandle,
-                style = MaterialTheme.typography.labelMedium,
-                color = PrismCyan,
+                style = MaterialTheme.typography.bodyMedium,
+                color = TextSecondary,
               )
             }
           }
         }
 
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-          if (metadata.hdVideoUrl != null) {
-            GlassBadge(text = stringResource(R.string.hd_badge), accentColor = PrismCyan)
-          }
-          if (preferWatermarkFree && metadata.isWatermarkFreeAvailable) {
-            GlassBadge(
-              text = stringResource(R.string.watermark_free_badge),
-              accentColor = SuccessEmerald,
-            )
-          }
+        if (metadata.hdVideoUrl != null) {
+          GlassBadge(text = stringResource(R.string.hd_badge), accentColor = PrismCyan)
         }
       }
 
-      // Video Preview Box (Thumbnail OR Live Media3 ExoPlayer)
       Box(
         modifier =
           Modifier.fillMaxWidth()
             .aspectRatio(16f / 10f)
-            .clip(RoundedCornerShape(18.dp))
-            .background(ObsidianBg)
-            .border(1.dp, GlassBorderSubtle, RoundedCornerShape(18.dp)),
+            .clip(RoundedCornerShape(20.dp))
+            .background(ObsidianBg),
         contentAlignment = Alignment.Center,
       ) {
         val streamUrl = metadata.previewStreamUrl
@@ -575,7 +506,7 @@ private fun MediaPreviewGlassCard(
               Modifier.fillMaxSize()
                 .background(
                   Brush.verticalGradient(
-                    listOf(Color.Black.copy(alpha = 0.12f), Color.Black.copy(alpha = 0.55f))
+                    listOf(Color.Black.copy(alpha = 0.10f), Color.Black.copy(alpha = 0.45f))
                   )
                 )
           )
@@ -583,10 +514,10 @@ private fun MediaPreviewGlassCard(
           if (!streamUrl.isNullOrBlank()) {
             Box(
               modifier =
-                Modifier.size(64.dp)
+                Modifier.size(58.dp)
                   .clip(CircleShape)
-                  .background(Color.Black.copy(alpha = 0.55f))
-                  .border(1.5.dp, PrismCyan, CircleShape)
+                  .background(Color.White.copy(alpha = 0.24f))
+                  .border(0.85.dp, Color.White.copy(alpha = 0.45f), CircleShape)
                   .clickable { onTogglePreviewPlayer(true) }
                   .testTag("play_preview_button"),
               contentAlignment = Alignment.Center,
@@ -594,8 +525,8 @@ private fun MediaPreviewGlassCard(
               Icon(
                 imageVector = Icons.Rounded.PlayArrow,
                 contentDescription = "Play video preview",
-                tint = TextPrimary,
-                modifier = Modifier.size(34.dp),
+                tint = Color.White,
+                modifier = Modifier.size(30.dp),
               )
             }
           }
@@ -603,7 +534,6 @@ private fun MediaPreviewGlassCard(
           if (metadata.durationSeconds > 0) {
             GlassBadge(
               text = Formatters.formatDuration(metadata.durationSeconds),
-              accentColor = TextPrimary,
               modifier = Modifier.align(Alignment.BottomEnd).padding(10.dp),
             )
           }
@@ -618,26 +548,6 @@ private fun MediaPreviewGlassCard(
         overflow = TextOverflow.Ellipsis,
       )
 
-      if (!metadata.musicTitle.isNullOrBlank()) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-          Icon(
-            imageVector = Icons.Rounded.MusicNote,
-            contentDescription = null,
-            tint = PrismCoral,
-            modifier = Modifier.size(16.dp),
-          )
-          Spacer(modifier = Modifier.width(6.dp))
-          Text(
-            text = "${metadata.musicTitle} · ${metadata.musicAuthor ?: "Original Sound"}",
-            style = MaterialTheme.typography.bodyMedium,
-            color = TextSecondary,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-          )
-        }
-      }
-
-      // Format Selection Chips
       FlowRow(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -651,23 +561,15 @@ private fun MediaPreviewGlassCard(
           GlassActionChip(
             text = label,
             selected = selectedFormat == format,
-            accentColor = if (format.isAudio) PrismCoral else PrismCyan,
             onClick = { onSelectFormat(format) },
             modifier = Modifier.testTag("format_chip_${format.name}"),
             leadingIcon = {
               Icon(
                 imageVector =
-                  when (format) {
-                    DownloadFormat.MP4_HD -> Icons.Rounded.Hd
-                    DownloadFormat.MP3_AUDIO -> Icons.Rounded.MusicNote
-                    else -> Icons.Rounded.Videocam
-                  },
+                  if (format.isAudio) Icons.Rounded.MusicNote else Icons.Rounded.Videocam,
                 contentDescription = null,
-                tint =
-                  if (selectedFormat == format) {
-                    if (format.isAudio) PrismCoral else PrismCyan
-                  } else TextSecondary,
-                modifier = Modifier.size(18.dp),
+                tint = if (selectedFormat == format) Color.White else TextSecondary,
+                modifier = Modifier.size(16.dp),
               )
             },
           )
@@ -677,7 +579,7 @@ private fun MediaPreviewGlassCard(
       PrismPrimaryButton(
         text =
           if (selectedFormat.isAudio) stringResource(R.string.btn_download_mp3)
-          else "Save ${selectedFormat.shortTag} to Gallery",
+          else "Save ${selectedFormat.shortTag}",
         onClick = onStartDownload,
         enabled = !isDownloadBusy,
         modifier = Modifier.fillMaxWidth().testTag("start_download_button"),
@@ -686,7 +588,7 @@ private fun MediaPreviewGlassCard(
             imageVector = Icons.Rounded.Download,
             contentDescription = null,
             tint = ObsidianBg,
-            modifier = Modifier.size(20.dp),
+            modifier = Modifier.size(18.dp),
           )
         },
       )
@@ -728,7 +630,7 @@ private fun DownloadProgressGlassCard(
         val base = Formatters.formatSpeed(downloadState.speedBytesPerSec)
         if (downloadState.threadsUsed > 1) "${downloadState.threadsUsed}x · $base" else base
       }
-      is DownloadStreamState.Saving -> "Writing…"
+      is DownloadStreamState.Saving -> "Saving…"
       else -> ""
     }
 
@@ -741,7 +643,7 @@ private fun DownloadProgressGlassCard(
           else "…"
         "$dl / $total"
       }
-      is DownloadStreamState.Saving -> "Exporting to Android Gallery…"
+      is DownloadStreamState.Saving -> "Adding to Photos…"
       is DownloadStreamState.Completed ->
         "${downloadState.fileName} · ${Formatters.formatBytes(downloadState.fileSizeBytes)}"
       is DownloadStreamState.Failed -> downloadState.message
@@ -751,21 +653,13 @@ private fun DownloadProgressGlassCard(
   val statusMessage =
     when (downloadState) {
       is DownloadStreamState.Downloading -> "Downloading ${downloadState.format.shortTag}"
-      is DownloadStreamState.Saving -> "Saving to Gallery"
+      is DownloadStreamState.Saving -> "Saving"
       is DownloadStreamState.Completed -> "Saved to Gallery"
-      is DownloadStreamState.Failed -> "Download Interrupted"
+      is DownloadStreamState.Failed -> "Download Failed"
       DownloadStreamState.Idle -> ""
     }
 
-  GlassCard(
-    elevated = true,
-    borderColors =
-      when (ringState) {
-        RingVisualState.SUCCESS -> listOf(SuccessEmerald.copy(alpha = 0.7f), GlassBorderSubtle)
-        RingVisualState.ERROR -> listOf(ErrorCrimson.copy(alpha = 0.7f), GlassBorderSubtle)
-        else -> listOf(PrismCyan.copy(alpha = 0.65f), PrismCoral.copy(alpha = 0.35f))
-      },
-  ) {
+  GlassCard(elevated = true, cornerRadius = 28.dp) {
     Column(
       modifier = Modifier.fillMaxWidth(),
       horizontalAlignment = Alignment.CenterHorizontally,
@@ -785,7 +679,6 @@ private fun DownloadProgressGlassCard(
           GlassActionChip(
             text = stringResource(R.string.btn_cancel),
             onClick = onCancel,
-            accentColor = ErrorCrimson,
             modifier = Modifier.testTag("cancel_download_button"),
           )
         }
@@ -798,45 +691,34 @@ private fun DownloadProgressGlassCard(
             GlassActionChip(
               text = stringResource(R.string.btn_open_gallery),
               onClick = { onOpenMedia(downloadState.mediaUri) },
-              accentColor = PrismCyan,
               modifier = Modifier.weight(1f).testTag("open_gallery_button"),
               leadingIcon = {
                 Icon(
                   imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
                   contentDescription = null,
-                  tint = PrismCyan,
-                  modifier = Modifier.size(18.dp),
+                  tint = Color.White,
+                  modifier = Modifier.size(16.dp),
                 )
               },
             )
             GlassActionChip(
               text = stringResource(R.string.btn_share),
               onClick = { onShareMedia(downloadState.mediaUri, downloadState.format.mimeType) },
-              accentColor = PrismCoral,
-              modifier = Modifier.weight(0.8f).testTag("share_downloaded_button"),
+              modifier = Modifier.weight(1f).testTag("share_downloaded_button"),
               leadingIcon = {
                 Icon(
                   imageVector = Icons.Rounded.Share,
                   contentDescription = null,
-                  tint = PrismCoral,
-                  modifier = Modifier.size(18.dp),
+                  tint = Color.White,
+                  modifier = Modifier.size(16.dp),
                 )
               },
             )
           }
-          GlassActionChip(
+          PrismPrimaryButton(
             text = stringResource(R.string.btn_done),
             onClick = onDone,
-            accentColor = SuccessEmerald,
             modifier = Modifier.fillMaxWidth().testTag("done_download_button"),
-            leadingIcon = {
-              Icon(
-                imageVector = Icons.Rounded.Verified,
-                contentDescription = null,
-                tint = SuccessEmerald,
-                modifier = Modifier.size(18.dp),
-              )
-            },
           )
         }
 
@@ -845,14 +727,17 @@ private fun DownloadProgressGlassCard(
             GlassActionChip(
               text = stringResource(R.string.btn_retry),
               onClick = onRetry,
-              accentColor = PrismCyan,
               modifier = Modifier.testTag("retry_download_button"),
+              leadingIcon = {
+                Icon(
+                  imageVector = Icons.Rounded.Refresh,
+                  contentDescription = null,
+                  tint = Color.White,
+                  modifier = Modifier.size(16.dp),
+                )
+              },
             )
-            GlassActionChip(
-              text = "Dismiss",
-              onClick = onDone,
-              accentColor = TextSecondary,
-            )
+            GlassActionChip(text = "Dismiss", onClick = onDone)
           }
         }
 
@@ -891,8 +776,8 @@ fun shareMediaUri(
         putExtra(Intent.EXTRA_STREAM, uri)
         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
       }
-    context.startActivity(Intent.createChooser(intent, "Share downloaded media"))
+    context.startActivity(Intent.createChooser(intent, "Share media"))
   } catch (_: Exception) {
-    onError("Unable to launch share sheet for this file.")
+    onError("Unable to open share sheet.")
   }
 }
