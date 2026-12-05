@@ -25,11 +25,21 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Set up JDK 17
+      - name: Set up JDK 21
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: '21'
+
+      - name: Set up Android SDK & accept licenses
+        uses: android-actions/setup-android@v3
+
+      - name: Accept Android SDK licenses
+        run: |
+          SDK_ROOT="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          if [ -x "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" ]; then
+            yes | "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null 2>&1 || true
+          fi
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
@@ -55,6 +65,20 @@ jobs:
           echo "VERSION_CODE=${VERSION_CODE}" >> "$GITHUB_ENV"
           echo "BUILD_TIME=${BUILD_TIME}" >> "$GITHUB_ENV"
           echo "GIT_SHA=${GIT_SHA}" >> "$GITHUB_ENV"
+
+      - name: Restore debug keystore for debugConfig signing
+        run: |
+          if [ -f "${GITHUB_WORKSPACE}/debug.keystore.base64" ]; then
+            base64 -d "${GITHUB_WORKSPACE}/debug.keystore.base64" > "${GITHUB_WORKSPACE}/debug.keystore"
+          elif [ ! -f "${GITHUB_WORKSPACE}/debug.keystore" ]; then
+            keytool -genkeypair -v \
+              -keystore "${GITHUB_WORKSPACE}/debug.keystore" \
+              -storepass "android" \
+              -alias "androiddebugkey" \
+              -keypass "android" \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -dname "CN=Android Debug,O=Android,C=US"
+          fi
 
       - name: Configure release signing keystore
         env:
@@ -85,26 +109,28 @@ jobs:
         run: chmod +x gradlew
 
       - name: Run unit tests
-        run: ./gradlew :app:testDebugUnitTest
+        run: ./gradlew :app:testDebugUnitTest --no-daemon
 
       - name: Build Debug and Release APKs
-        run: ./gradlew :app:assembleDebug :app:assembleRelease
+        run: ./gradlew :app:assembleDebug :app:assembleRelease --no-daemon
 
       - name: Package versioned APKs and build information
         run: |
           mkdir -p release-artifacts
-          cp app/build/outputs/apk/release/*.apk "release-artifacts/YodaSave-v${VERSION_NAME}-release.apk"
-          cp app/build/outputs/apk/debug/*.apk "release-artifacts/YodaSave-v${VERSION_NAME}-debug.apk"
-          cat <<EOF > release-artifacts/build-info.txt
-          App: YodaSave (TikTok Downloader)
-          Developer: 603 (Yoda)
-          Purpose: Educational purposes only
-          Version Name: ${VERSION_NAME}
-          Version Code: ${VERSION_CODE}
-          Git Commit: ${GIT_SHA}
-          Build Timestamp: ${BUILD_TIME}
-          Min SDK: Android 10+ Recommended (API 24+ Supported)
-          EOF
+          RELEASE_APK=$(find app/build/outputs/apk/release -maxdepth 2 -name "*.apk" | head -n 1)
+          DEBUG_APK=$(find app/build/outputs/apk/debug -maxdepth 2 -name "*.apk" | head -n 1)
+          cp "$RELEASE_APK" "release-artifacts/YodaSave-v${VERSION_NAME}-release.apk"
+          cp "$DEBUG_APK" "release-artifacts/YodaSave-v${VERSION_NAME}-debug.apk"
+          printf '%s\n' \
+            "App: YodaSave (TikTok Downloader)" \
+            "Developer: 603 (Yoda)" \
+            "Purpose: Educational purposes only" \
+            "Version Name: ${VERSION_NAME}" \
+            "Version Code: ${VERSION_CODE}" \
+            "Git Commit: ${GIT_SHA}" \
+            "Build Timestamp: ${BUILD_TIME}" \
+            "Min SDK: Android 10+ Recommended (API 24+ Supported)" \
+            > release-artifacts/build-info.txt
           (cd release-artifacts && sha256sum *.apk > checksums.txt)
 
       - name: Upload downloadable APK artifacts
