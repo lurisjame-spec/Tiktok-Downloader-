@@ -104,4 +104,47 @@ class ExampleUnitTest {
       )
     assertEquals(509, streamParsed.validUrls.size)
   }
+
+  @Test
+  fun youtubeHelpers_extractIdsDurationsAndAtomFeed() {
+    assertEquals(
+      "dQw4w9WgXcQ",
+      UniversalMediaResolver.extractYouTubeVideoId("https://www.youtube.com/watch?app=desktop&v=dQw4w9WgXcQ&t=12s"),
+    )
+    assertEquals(
+      "abcDEF12345",
+      UniversalMediaResolver.extractYouTubeVideoId("https://youtube.com/shorts/abcDEF12345?feature=share"),
+    )
+    assertEquals(
+      "dQw4w9WgXcQ",
+      UniversalMediaResolver.extractYouTubeVideoId("https://youtu.be/dQw4w9WgXcQ?si=xyz"),
+    )
+    assertNull(UniversalMediaResolver.extractYouTubeVideoId("https://www.youtube.com/"))
+
+    assertEquals(225, UniversalMediaResolver.parseDurationToSeconds("3:45"))
+    assertEquals(3725, UniversalMediaResolver.parseDurationToSeconds("1:02:05"))
+
+    val html = """<script>var ytInitialData = {"contents":{"label":"a}b"},"ok":true};</script>"""
+    val jsonSlice =
+      UniversalMediaResolver.extractBalancedJsonString(html, Regex("""(?:var\s+)?ytInitialData\s*="""))
+    assertEquals("""{"contents":{"label":"a}b"},"ok":true}""", jsonSlice)
+
+    val xml =
+      """
+      <feed>
+        <entry>
+          <yt:videoId>dQw4w9WgXcQ</yt:videoId>
+          <title>Sample &amp; Clip</title>
+          <author><name>Test Channel</name></author>
+          <media:thumbnail url="https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg" />
+          <media:statistics views="1250000" />
+        </entry>
+      </feed>
+      """.trimIndent()
+    val feedItems = UniversalMediaResolver.parseYouTubeAtomFeed(xml)
+    assertEquals(1, feedItems.size)
+    assertEquals("Sample & Clip", feedItems.first().title)
+    assertEquals("Test Channel", feedItems.first().author)
+    assertEquals("https://www.youtube.com/watch?v=dQw4w9WgXcQ", feedItems.first().sourceUrl)
+  }
 }

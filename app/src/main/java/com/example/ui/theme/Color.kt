@@ -30,6 +30,8 @@ val GlassFillBottom = Color(0x0AFFFFFF)
 val GlassFillElevated = Color(0x28FFFFFF)
 val GlassBorderHighlight = Color(0x3DFFFFFF)
 val GlassBorderSubtle = Color(0x18FFFFFF)
+val DarkModalFillTop = Color(0xF5151C30)
+val DarkModalFillBottom = Color(0xF50B0F1B)
 
 // Glass Fills & Borders (Light)
 val LightGlassFillTop = Color(0xCCFFFFFF)
@@ -37,6 +39,8 @@ val LightGlassFillBottom = Color(0x99FFFFFF)
 val LightGlassFillElevated = Color(0xEAFFFFFF)
 val LightGlassBorderHighlight = Color(0xFFFFFFFF)
 val LightGlassBorderSubtle = Color(0x1F121828)
+val LightModalFillTop = Color(0xFCFFFFFF)
+val LightModalFillBottom = Color(0xFAF0F4FC)
 
 // Semantic Status Colors
 val SuccessEmerald = Color(0xFF22C55E)

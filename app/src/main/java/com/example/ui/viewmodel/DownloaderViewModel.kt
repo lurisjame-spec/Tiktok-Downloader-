@@ -313,10 +313,59 @@ class DownloaderViewModel(application: Application) : AndroidViewModel(applicati
   }
 
   fun analyzeBrowserDetectedStreams(pageUrl: String, pageTitle: String, detectedUrls: List<String>) {
-    if (detectedUrls.isEmpty()) {
-      analyzeLink(rawInputOverride = pageUrl, autoDownloadBestHd = false)
+    val isYouTubeVideo = UniversalMediaResolver.extractYouTubeVideoId(pageUrl) != null
+    if (detectedUrls.isEmpty() || isYouTubeVideo) {
+      analyzeJob?.cancel()
+      analyzeJob =
+        viewModelScope.launch {
+          _uiState.update {
+            it.copy(
+              urlInput = pageUrl,
+              analysisState = AnalysisUiState.Loading,
+              isPreviewPlaying = false,
+              downloadState = DownloadStreamState.Idle,
+            )
+          }
+          val directResult = repository.analyzeLink(pageUrl)
+          val meta =
+            directResult.getOrNull()
+              ?: if (detectedUrls.isNotEmpty()) {
+                val cleaned =
+                  detectedUrls.map { url ->
+                    if (url.contains("googlevideo.com") && url.contains("range=")) {
+                      url.replace(Regex("""[?&]range=[^&]*"""), "")
+                    } else url
+                  }
+                repository.buildFromBrowserStreams(pageUrl, pageTitle, cleaned)
+              } else null
+
+          if (meta != null) {
+            val best =
+              pickDefaultFormat(
+                meta,
+                _uiState.value.preferWatermarkFree,
+                appSettings.value.defaultResolution,
+              )
+            _uiState.update {
+              it.copy(
+                analysisState = AnalysisUiState.Ready(meta),
+                selectedFormat = best,
+              )
+            }
+          } else {
+            val errMsg =
+              directResult.exceptionOrNull()?.message
+                ?: "Could not detect playable stream on this page. Press play on the video and try again."
+            _uiState.update {
+              it.copy(
+                analysisState = AnalysisUiState.Error(message = errMsg, sourceUrl = pageUrl)
+              )
+            }
+          }
+        }
       return
     }
+
     analyzeJob?.cancel()
     analyzeJob =
       viewModelScope.launch {

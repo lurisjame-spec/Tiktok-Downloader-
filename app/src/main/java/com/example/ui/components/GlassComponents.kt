@@ -64,6 +64,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -151,6 +152,7 @@ fun GlassCard(
   modifier: Modifier = Modifier,
   cornerRadius: Dp = 24.dp,
   elevated: Boolean = false,
+  frostedModal: Boolean = false,
   borderColors: List<Color>? = null,
   contentPadding: PaddingValues = PaddingValues(16.dp),
   onClick: (() -> Unit)? = null,
@@ -159,10 +161,10 @@ fun GlassCard(
   val tokens = YodaTheme.glass
   val shape = RoundedCornerShape(cornerRadius)
   val fillBrush =
-    if (elevated) {
-      Brush.verticalGradient(listOf(tokens.glassElevated, tokens.glassTop))
-    } else {
-      Brush.verticalGradient(listOf(tokens.glassTop, tokens.glassBottom))
+    when {
+      frostedModal -> Brush.verticalGradient(listOf(tokens.modalTop, tokens.modalBottom))
+      elevated -> Brush.verticalGradient(listOf(tokens.glassElevated, tokens.glassTop))
+      else -> Brush.verticalGradient(listOf(tokens.glassTop, tokens.glassBottom))
     }
   val resolvedBorders = borderColors ?: listOf(tokens.borderHighlight, tokens.borderSubtle)
   val borderBrush = Brush.verticalGradient(colors = resolvedBorders)
@@ -260,6 +262,8 @@ fun PrismPrimaryButton(
         style = MaterialTheme.typography.labelLarge,
         color = if (enabled) Color.White else tokens.textMuted,
         fontWeight = FontWeight.SemiBold,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
       )
     }
   }
@@ -322,6 +326,8 @@ fun GlassActionChip(
       style = MaterialTheme.typography.labelLarge,
       color = if (selected) tokens.textPrimary else tokens.textSecondary,
       fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+      maxLines = 1,
+      overflow = TextOverflow.Ellipsis,
     )
   }
 }

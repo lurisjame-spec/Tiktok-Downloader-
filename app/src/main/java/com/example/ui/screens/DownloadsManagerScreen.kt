@@ -489,7 +489,7 @@ fun DownloadsManagerScreen(
       properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {
       GlassCard(
-        elevated = true,
+        frostedModal = true,
         modifier = Modifier.fillMaxWidth(0.92f).widthIn(max = 560.dp),
         contentPadding = PaddingValues(14.dp),
       ) {

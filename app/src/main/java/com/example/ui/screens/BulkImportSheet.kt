@@ -83,7 +83,7 @@ fun BulkImportDialog(
     properties = DialogProperties(usePlatformDefaultWidth = false),
   ) {
     GlassCard(
-      elevated = true,
+      frostedModal = true,
       cornerRadius = 28.dp,
       modifier = Modifier.fillMaxWidth(0.92f),
     ) {

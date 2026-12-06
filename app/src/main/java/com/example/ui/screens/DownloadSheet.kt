@@ -118,7 +118,7 @@ fun DownloadSheetDialog(
     properties = DialogProperties(usePlatformDefaultWidth = false),
   ) {
     GlassCard(
-      elevated = true,
+      frostedModal = true,
       cornerRadius = 28.dp,
       contentPadding = PaddingValues(18.dp),
       modifier = Modifier.fillMaxWidth(0.94f).widthIn(max = 560.dp),
@@ -204,7 +204,7 @@ fun DownloadSheetDialog(
                   GlassActionChip(
                     text = stringResource(R.string.btn_retry),
                     onClick = onRetryAnalyze,
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.weight(0.9f),
                     leadingIcon = {
                       Icon(
                         imageVector = Icons.Rounded.Refresh,
@@ -218,7 +218,7 @@ fun DownloadSheetDialog(
                     PrismPrimaryButton(
                       text = "Open Browser",
                       onClick = { onOpenInBrowser(stage.sourceUrl) },
-                      modifier = Modifier.weight(1.2f),
+                      modifier = Modifier.weight(1.45f),
                       leadingIcon = {
                         Icon(
                           imageVector = Icons.Rounded.Public,
