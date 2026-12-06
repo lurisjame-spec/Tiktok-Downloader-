@@ -13,6 +13,7 @@ import com.example.data.model.QueueFilter
 import com.example.data.model.QueueMetrics
 import com.example.data.model.QueueTaskStatus
 import com.example.data.network.NetworkSnapshot
+import com.example.data.settings.AppSettingsRepository
 import com.example.util.BulkUrlParser
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -28,7 +29,7 @@ import kotlinx.coroutines.withContext
 data class QueueUiExtras(
   val selectedFilter: QueueFilter = QueueFilter.ALL,
   val bulkInputText: String = "",
-  val bulkFormat: DownloadFormat = DownloadFormat.MP4_HD,
+  val bulkFormat: DownloadFormat = DownloadFormat.MP4_1080P,
   val preferWatermarkFree: Boolean = true,
   val isImporting: Boolean = false,
   val lastImportReport: BulkImportReport? = null,
@@ -37,6 +38,7 @@ data class QueueUiExtras(
 
 class QueueViewModel(application: Application) : AndroidViewModel(application) {
   private val queueManager = DownloadQueueManager.getInstance(application)
+  private val settingsRepo = AppSettingsRepository(application)
 
   private val _extras = MutableStateFlow(QueueUiExtras())
   val extras: StateFlow<QueueUiExtras> = _extras.asStateFlow()
@@ -86,7 +88,7 @@ class QueueViewModel(application: Application) : AndroidViewModel(application) {
   fun enqueueFromBulkText(autoStart: Boolean = true, onComplete: () -> Unit = {}) {
     val current = _extras.value
     if (current.bulkInputText.isBlank()) {
-      _extras.update { it.copy(importError = "Paste one or more TikTok URLs first.") }
+      _extras.update { it.copy(importError = "Paste one or more video URLs first.") }
       return
     }
     viewModelScope.launch {
@@ -99,7 +101,7 @@ class QueueViewModel(application: Application) : AndroidViewModel(application) {
         _extras.update {
           it.copy(
             isImporting = false,
-            importError = "No valid TikTok URLs detected in pasted text.",
+            importError = "No valid video URLs detected in pasted text.",
           )
         }
         return@launch
@@ -143,7 +145,7 @@ class QueueViewModel(application: Application) : AndroidViewModel(application) {
             _extras.update {
               it.copy(
                 isImporting = false,
-                importError = "No valid TikTok URLs found in the selected TXT file.",
+                importError = "No valid video URLs found in the selected TXT file.",
               )
             }
             return@onSuccess
@@ -190,26 +192,22 @@ class QueueViewModel(application: Application) : AndroidViewModel(application) {
   fun clearAll() = queueManager.clearAll()
 
   fun setAutoOptimizeNetwork(enabled: Boolean) {
-    queueManager.updateSettings { it.copy(autoOptimizeNetwork = enabled) }
+    viewModelScope.launch { settingsRepo.setAutoOptimizeNetwork(enabled) }
   }
 
   fun setManualConcurrency(limit: Int) {
-    queueManager.updateSettings {
-      it.copy(autoOptimizeNetwork = false, manualMaxConcurrency = limit.coerceIn(1, 6))
-    }
+    viewModelScope.launch { settingsRepo.setManualConcurrency(limit) }
   }
 
   fun setSpeedBoostThreads(threads: Int) {
-    queueManager.updateSettings {
-      it.copy(autoOptimizeNetwork = false, speedBoostThreads = threads.coerceIn(1, 4))
-    }
+    viewModelScope.launch { settingsRepo.setSpeedBoostThreads(threads) }
   }
 
   fun setWifiOnly(enabled: Boolean) {
-    queueManager.updateSettings { it.copy(wifiOnly = enabled) }
+    viewModelScope.launch { settingsRepo.setWifiOnly(enabled) }
   }
 
   fun setAutoRetry(enabled: Boolean) {
-    queueManager.updateSettings { it.copy(autoRetryFailed = enabled) }
+    viewModelScope.launch { settingsRepo.setAutoRetryFailed(enabled) }
   }
 }

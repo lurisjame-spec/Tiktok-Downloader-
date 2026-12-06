@@ -8,14 +8,16 @@ import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
-  entities = [DownloadRecordEntity::class, DownloadTaskEntity::class],
-  version = 2,
+  entities = [DownloadRecordEntity::class, DownloadTaskEntity::class, BrowsingHistoryEntity::class],
+  version = 3,
   exportSchema = false,
 )
 abstract class AppDatabase : RoomDatabase() {
   abstract fun downloadHistoryDao(): DownloadHistoryDao
 
   abstract fun downloadTaskDao(): DownloadTaskDao
+
+  abstract fun browsingHistoryDao(): BrowsingHistoryDao
 
   companion object {
     @Volatile private var instance: AppDatabase? = null
@@ -63,6 +65,29 @@ abstract class AppDatabase : RoomDatabase() {
         }
       }
 
+    private val MIGRATION_2_3 =
+      object : Migration(2, 3) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+          db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS `browsing_history` (
+              `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+              `url` TEXT NOT NULL,
+              `title` TEXT NOT NULL,
+              `domain` TEXT NOT NULL,
+              `visitedAt` INTEGER NOT NULL
+            )
+            """.trimIndent()
+          )
+          db.execSQL(
+            "CREATE UNIQUE INDEX IF NOT EXISTS `index_browsing_history_url` ON `browsing_history` (`url`)"
+          )
+          db.execSQL(
+            "CREATE INDEX IF NOT EXISTS `index_browsing_history_visitedAt` ON `browsing_history` (`visitedAt`)"
+          )
+        }
+      }
+
     fun getInstance(context: Context): AppDatabase {
       return instance
         ?: synchronized(this) {
@@ -72,7 +97,7 @@ abstract class AppDatabase : RoomDatabase() {
                 AppDatabase::class.java,
                 "yodasave_vault.db",
               )
-              .addMigrations(MIGRATION_1_2)
+              .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
               .build()
               .also { instance = it }
         }

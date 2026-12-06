@@ -3,14 +3,22 @@ package com.example.ui.viewmodel
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.data.download.DownloadQueueManager
 import com.example.data.download.MediaDownloader
 import com.example.data.local.AppDatabase
+import com.example.data.local.BrowsingHistoryEntity
 import com.example.data.local.DownloadRecordEntity
 import com.example.data.model.DownloadFormat
 import com.example.data.model.DownloadStreamState
 import com.example.data.model.TikTokMediaMetadata
+import com.example.data.model.TrendingVideoItem
 import com.example.data.network.TikTokResolverService
+import com.example.data.network.UniversalMediaResolver
 import com.example.data.repository.DownloadRepository
+import com.example.data.settings.AppSettingsRepository
+import com.example.data.settings.DefaultResolution
+import com.example.data.settings.DownloadLocation
+import com.example.data.settings.UserAppSettings
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -28,38 +36,62 @@ sealed interface AnalysisUiState {
 
   data class Ready(val metadata: TikTokMediaMetadata) : AnalysisUiState
 
-  data class Error(val message: String) : AnalysisUiState
+  data class Error(val message: String, val sourceUrl: String = "") : AnalysisUiState
 }
 
 enum class HistoryFilter(val label: String) {
   ALL("All"),
-  VIDEO("MP4 Video"),
-  AUDIO("MP3 Audio"),
+  VIDEO("Video"),
+  AUDIO("Audio"),
 }
 
 data class DownloaderUiState(
   val urlInput: String = "",
   val preferWatermarkFree: Boolean = true,
   val analysisState: AnalysisUiState = AnalysisUiState.Idle,
-  val selectedFormat: DownloadFormat = DownloadFormat.MP4_HD,
+  val selectedFormat: DownloadFormat = DownloadFormat.MP4_1080P,
   val downloadState: DownloadStreamState = DownloadStreamState.Idle,
   val isPreviewPlaying: Boolean = false,
   val activePreviewMediaUri: String? = null,
   val activePreviewTitle: String? = null,
   val activePreviewIsAudio: Boolean = false,
+  val trendingVideos: List<TrendingVideoItem> = emptyList(),
+  val isTrendingLoading: Boolean = false,
+  val trendingError: String? = null,
+  val searchResults: List<TrendingVideoItem> = emptyList(),
+  val isSearching: Boolean = false,
+  val searchQueryActive: Boolean = false,
+  val browserTargetUrl: String? = null,
 )
 
 class DownloaderViewModel(application: Application) : AndroidViewModel(application) {
 
+  private val db = AppDatabase.getInstance(application)
+  private val settingsRepo = AppSettingsRepository(application)
+
   private val repository: DownloadRepository by lazy {
-    val db = AppDatabase.getInstance(application)
     DownloadRepository(
       context = application.applicationContext,
-      resolver = TikTokResolverService(),
+      resolver = UniversalMediaResolver(TikTokResolverService()),
       downloader = MediaDownloader(application.applicationContext),
       historyDao = db.downloadHistoryDao(),
+      browsingHistoryDao = db.browsingHistoryDao(),
     )
   }
+
+  val appSettings: StateFlow<UserAppSettings> =
+    settingsRepo.settings.stateIn(
+      scope = viewModelScope,
+      started = SharingStarted.WhileSubscribed(5000),
+      initialValue = UserAppSettings(),
+    )
+
+  val browsingHistory: StateFlow<List<BrowsingHistoryEntity>> =
+    repository.browsingHistory.stateIn(
+      scope = viewModelScope,
+      started = SharingStarted.WhileSubscribed(5000),
+      initialValue = emptyList(),
+    )
 
   private val _uiState = MutableStateFlow(DownloaderUiState())
   val uiState: StateFlow<DownloaderUiState> = _uiState.asStateFlow()
@@ -71,8 +103,16 @@ class DownloaderViewModel(application: Application) : AndroidViewModel(applicati
     combine(repository.history, _historyFilter) { items, filter ->
         when (filter) {
           HistoryFilter.ALL -> items
-          HistoryFilter.VIDEO -> items.filter { it.format != DownloadFormat.MP3_AUDIO.name }
-          HistoryFilter.AUDIO -> items.filter { it.format == DownloadFormat.MP3_AUDIO.name }
+          HistoryFilter.VIDEO ->
+            items.filter {
+              it.format != DownloadFormat.MP3_AUDIO.name &&
+                it.format != DownloadFormat.M4A_AUDIO.name
+            }
+          HistoryFilter.AUDIO ->
+            items.filter {
+              it.format == DownloadFormat.MP3_AUDIO.name ||
+                it.format == DownloadFormat.M4A_AUDIO.name
+            }
         }
       }
       .stateIn(
@@ -88,28 +128,109 @@ class DownloaderViewModel(application: Application) : AndroidViewModel(applicati
 
   private var analyzeJob: Job? = null
   private var downloadJob: Job? = null
+  private var searchJob: Job? = null
+
+  init {
+    loadTrending()
+  }
+
+  fun loadTrending() {
+    viewModelScope.launch {
+      _uiState.update { it.copy(isTrendingLoading = true, trendingError = null) }
+      repository
+        .fetchTrending()
+        .onSuccess { items ->
+          _uiState.update {
+            it.copy(trendingVideos = items, isTrendingLoading = false, trendingError = null)
+          }
+        }
+        .onFailure { err ->
+          _uiState.update {
+            it.copy(
+              isTrendingLoading = false,
+              trendingError = err.message ?: "Unable to fetch trending videos.",
+            )
+          }
+        }
+    }
+  }
 
   fun onUrlChanged(newValue: String) {
-    _uiState.update { it.copy(urlInput = newValue) }
+    _uiState.update {
+      if (newValue.isBlank()) {
+        it.copy(urlInput = "", searchQueryActive = false, searchResults = emptyList())
+      } else {
+        it.copy(urlInput = newValue)
+      }
+    }
   }
 
   fun clearUrl() {
     analyzeJob?.cancel()
+    searchJob?.cancel()
     _uiState.update {
       it.copy(
         urlInput = "",
-        analysisState = AnalysisUiState.Idle,
-        isPreviewPlaying = false,
-        downloadState = DownloadStreamState.Idle,
+        searchQueryActive = false,
+        searchResults = emptyList(),
+        isSearching = false,
       )
     }
   }
 
+  fun submitSearchOrLink() {
+    val raw = _uiState.value.urlInput.trim()
+    if (raw.isBlank()) return
+    val extractedUrl = repository.extractAnyUrl(raw)
+    if (extractedUrl != null) {
+      analyzeLink(rawInputOverride = extractedUrl, autoDownloadBestHd = false)
+    } else {
+      performVideoSearch(raw)
+    }
+  }
+
+  private fun performVideoSearch(query: String) {
+    searchJob?.cancel()
+    searchJob =
+      viewModelScope.launch {
+        _uiState.update { it.copy(isSearching = true, searchQueryActive = true) }
+        repository
+          .searchVideos(query)
+          .onSuccess { items ->
+            _uiState.update { it.copy(isSearching = false, searchResults = items) }
+          }
+          .onFailure {
+            _uiState.update { it.copy(isSearching = false, searchResults = emptyList()) }
+          }
+      }
+  }
+
   fun onSharedTextReceived(sharedText: String) {
-    val extracted = repository.extractTikTokUrl(sharedText) ?: sharedText.trim()
+    val extracted = repository.extractAnyUrl(sharedText) ?: sharedText.trim()
     if (extracted.isNotBlank()) {
       _uiState.update { it.copy(urlInput = extracted) }
-      analyzeLink(autoDownloadBestHd = false)
+      analyzeLink(rawInputOverride = extracted, autoDownloadBestHd = false)
+    }
+  }
+
+  fun openInBrowser(url: String) {
+    _uiState.update { it.copy(browserTargetUrl = url) }
+  }
+
+  fun consumeBrowserTargetUrl() {
+    _uiState.update { it.copy(browserTargetUrl = null) }
+  }
+
+  fun dismissDownloadSheet() {
+    if (_uiState.value.downloadState !is DownloadStreamState.Downloading) {
+      analyzeJob?.cancel()
+      _uiState.update {
+        it.copy(
+          analysisState = AnalysisUiState.Idle,
+          isPreviewPlaying = false,
+          downloadState = DownloadStreamState.Idle,
+        )
+      }
     }
   }
 
@@ -137,11 +258,11 @@ class DownloaderViewModel(application: Application) : AndroidViewModel(applicati
     _uiState.update { it.copy(isPreviewPlaying = enable) }
   }
 
-  fun analyzeLink(autoDownloadBestHd: Boolean = false) {
-    val raw = _uiState.value.urlInput.trim()
+  fun analyzeLink(rawInputOverride: String? = null, autoDownloadBestHd: Boolean = false) {
+    val raw = (rawInputOverride ?: _uiState.value.urlInput).trim()
     if (raw.isBlank()) {
       _uiState.update {
-        it.copy(analysisState = AnalysisUiState.Error("Paste a TikTok link to continue."))
+        it.copy(analysisState = AnalysisUiState.Error("Paste a video link to continue."))
       }
       return
     }
@@ -151,6 +272,7 @@ class DownloaderViewModel(application: Application) : AndroidViewModel(applicati
       viewModelScope.launch {
         _uiState.update {
           it.copy(
+            urlInput = raw,
             analysisState = AnalysisUiState.Loading,
             isPreviewPlaying = false,
             downloadState = DownloadStreamState.Idle,
@@ -161,19 +283,19 @@ class DownloaderViewModel(application: Application) : AndroidViewModel(applicati
         result
           .onSuccess { metadata ->
             val preferNoWm = _uiState.value.preferWatermarkFree
-            val available = metadata.availableFormats(preferNoWm)
-            val bestFormat = available.firstOrNull() ?: DownloadFormat.MP4_HD
+            val preferredFormat =
+              pickDefaultFormat(metadata, preferNoWm, appSettings.value.defaultResolution)
 
             _uiState.update {
               it.copy(
                 urlInput = metadata.sourceUrl,
                 analysisState = AnalysisUiState.Ready(metadata),
-                selectedFormat = bestFormat,
+                selectedFormat = preferredFormat,
               )
             }
 
             if (autoDownloadBestHd) {
-              startDownload(bestFormat)
+              startDownload(preferredFormat)
             }
           }
           .onFailure { error ->
@@ -181,7 +303,8 @@ class DownloaderViewModel(application: Application) : AndroidViewModel(applicati
               it.copy(
                 analysisState =
                   AnalysisUiState.Error(
-                    error.message ?: "Could not resolve video. Please verify the link."
+                    message = error.message ?: "Could not resolve video. Try opening in Browser.",
+                    sourceUrl = raw,
                   )
               )
             }
@@ -189,38 +312,103 @@ class DownloaderViewModel(application: Application) : AndroidViewModel(applicati
       }
   }
 
+  fun analyzeBrowserDetectedStreams(pageUrl: String, pageTitle: String, detectedUrls: List<String>) {
+    if (detectedUrls.isEmpty()) {
+      analyzeLink(rawInputOverride = pageUrl, autoDownloadBestHd = false)
+      return
+    }
+    analyzeJob?.cancel()
+    analyzeJob =
+      viewModelScope.launch {
+        _uiState.update {
+          it.copy(
+            analysisState = AnalysisUiState.Loading,
+            isPreviewPlaying = false,
+            downloadState = DownloadStreamState.Idle,
+          )
+        }
+        val meta = repository.buildFromBrowserStreams(pageUrl, pageTitle, detectedUrls)
+        val best = pickDefaultFormat(meta, _uiState.value.preferWatermarkFree, appSettings.value.defaultResolution)
+        _uiState.update {
+          it.copy(
+            analysisState = AnalysisUiState.Ready(meta),
+            selectedFormat = best,
+          )
+        }
+      }
+  }
+
+  private fun pickDefaultFormat(
+    metadata: TikTokMediaMetadata,
+    preferNoWm: Boolean,
+    defaultRes: DefaultResolution,
+  ): DownloadFormat {
+    val available = metadata.availableFormats(preferNoWm)
+    val preferred =
+      when (defaultRes) {
+        DefaultResolution.BEST -> available.firstOrNull { !it.isAudio }
+        DefaultResolution.UHD_4K -> available.firstOrNull { it == DownloadFormat.MP4_4K }
+        DefaultResolution.QHD_2K -> available.firstOrNull { it == DownloadFormat.MP4_2K }
+        DefaultResolution.FHD_1080P -> available.firstOrNull { it == DownloadFormat.MP4_1080P }
+        DefaultResolution.HD_720P -> available.firstOrNull { it == DownloadFormat.MP4_HD }
+        DefaultResolution.SD_480P -> available.firstOrNull { it == DownloadFormat.MP4_480P }
+        DefaultResolution.SD_360P -> available.firstOrNull { it == DownloadFormat.MP4_SD }
+      }
+    return preferred ?: available.firstOrNull() ?: DownloadFormat.MP4_HD
+  }
+
   fun startDownload(formatOverride: DownloadFormat? = null) {
     val readyState = _uiState.value.analysisState as? AnalysisUiState.Ready ?: return
     val metadata = readyState.metadata
     val format = formatOverride ?: _uiState.value.selectedFormat
     val preferNoWm = _uiState.value.preferWatermarkFree
-    val threads =
-      com.example.data.download.DownloadQueueManager.getInstance(getApplication())
-        .effectiveThreadCount()
+    val threads = DownloadQueueManager.getInstance(getApplication()).effectiveThreadCount()
+    val downloadLoc = appSettings.value.downloadLocation
 
     downloadJob?.cancel()
     downloadJob =
       viewModelScope.launch {
         _uiState.update { it.copy(selectedFormat = format, isPreviewPlaying = false) }
-        repository.download(metadata, format, preferNoWm, threads).collect { streamState ->
-          _uiState.update { it.copy(downloadState = streamState) }
-          if (streamState is DownloadStreamState.Completed) {
-            val isWmFree =
-              !format.isAudio &&
-                preferNoWm &&
-                format != DownloadFormat.MP4_WATERMARK &&
-                metadata.isWatermarkFreeAvailable
-            repository.saveToHistory(
-              metadata = metadata,
-              format = format,
-              isWatermarkFree = isWmFree,
-              mediaUri = streamState.mediaUri,
-              fileName = streamState.fileName,
-              fileSizeBytes = streamState.fileSizeBytes,
-            )
+        repository
+          .download(
+            metadata = metadata,
+            format = format,
+            preferWatermarkFree = preferNoWm,
+            maxThreads = threads,
+            downloadLocation = downloadLoc,
+          )
+          .collect { streamState ->
+            _uiState.update { it.copy(downloadState = streamState) }
+            if (streamState is DownloadStreamState.Completed) {
+              val isWmFree =
+                !format.isAudio &&
+                  preferNoWm &&
+                  format != DownloadFormat.MP4_WATERMARK &&
+                  metadata.isWatermarkFreeAvailable
+              repository.saveToHistory(
+                metadata = metadata,
+                format = format,
+                isWatermarkFree = isWmFree,
+                mediaUri = streamState.mediaUri,
+                fileName = streamState.fileName,
+                fileSizeBytes = streamState.fileSizeBytes,
+              )
+            }
           }
-        }
       }
+  }
+
+  fun addToDownloadQueue(onResult: (Boolean) -> Unit) {
+    val readyState = _uiState.value.analysisState as? AnalysisUiState.Ready ?: return
+    val metadata = readyState.metadata
+    val format = _uiState.value.selectedFormat
+    val preferNoWm = _uiState.value.preferWatermarkFree
+    viewModelScope.launch {
+      val added =
+        DownloadQueueManager.getInstance(getApplication())
+          .enqueueResolvedMetadata(metadata, format, preferNoWm)
+      onResult(added)
+    }
   }
 
   fun cancelDownload() {
@@ -253,7 +441,9 @@ class DownloaderViewModel(application: Application) : AndroidViewModel(applicati
       it.copy(
         activePreviewMediaUri = record.mediaUri,
         activePreviewTitle = record.title,
-        activePreviewIsAudio = record.format == DownloadFormat.MP3_AUDIO.name,
+        activePreviewIsAudio =
+          record.format == DownloadFormat.MP3_AUDIO.name ||
+            record.format == DownloadFormat.M4A_AUDIO.name,
       )
     }
   }
@@ -266,5 +456,37 @@ class DownloaderViewModel(application: Application) : AndroidViewModel(applicati
         activePreviewIsAudio = false,
       )
     }
+  }
+
+  fun recordBrowserVisit(url: String, title: String) {
+    viewModelScope.launch { repository.recordBrowserVisit(url, title) }
+  }
+
+  fun deleteBrowsingEntry(id: Long) {
+    viewModelScope.launch { repository.deleteBrowsingEntry(id) }
+  }
+
+  fun clearBrowsingHistory() {
+    viewModelScope.launch { repository.clearBrowsingHistory() }
+  }
+
+  fun setDarkTheme(isDark: Boolean) {
+    viewModelScope.launch { settingsRepo.setDarkTheme(isDark) }
+  }
+
+  fun setDownloadLocation(location: DownloadLocation) {
+    viewModelScope.launch { settingsRepo.setDownloadLocation(location) }
+  }
+
+  fun setDefaultResolution(resolution: DefaultResolution) {
+    viewModelScope.launch { settingsRepo.setDefaultResolution(resolution) }
+  }
+
+  fun setWifiOnly(enabled: Boolean) {
+    viewModelScope.launch { settingsRepo.setWifiOnly(enabled) }
+  }
+
+  fun setNotificationsEnabled(enabled: Boolean) {
+    viewModelScope.launch { settingsRepo.setNotificationsEnabled(enabled) }
   }
 }

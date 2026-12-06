@@ -13,7 +13,9 @@ import com.example.data.model.QueueMetrics
 import com.example.data.model.QueueTaskStatus
 import com.example.data.network.NetworkMonitor
 import com.example.data.network.NetworkSnapshot
-import com.example.data.network.TikTokResolverService
+import com.example.data.network.UniversalMediaResolver
+import com.example.data.settings.AppSettingsRepository
+import com.example.data.settings.DownloadLocation
 import com.example.service.DownloadQueueService
 import com.example.util.BulkUrlParser
 import com.example.util.ParsedBulkUrls
@@ -44,6 +46,8 @@ data class QueueSettings(
   val speedBoostThreads: Int = 4,
   val wifiOnly: Boolean = false,
   val autoRetryFailed: Boolean = true,
+  val notificationsEnabled: Boolean = true,
+  val downloadLocation: DownloadLocation = DownloadLocation.MOVIES_MUSIC,
 )
 
 class DownloadQueueManager private constructor(private val appContext: Context) {
@@ -63,8 +67,9 @@ class DownloadQueueManager private constructor(private val appContext: Context) 
   private val db = AppDatabase.getInstance(appContext)
   private val taskDao = db.downloadTaskDao()
   private val historyDao = db.downloadHistoryDao()
-  private val resolver = TikTokResolverService()
+  private val resolver = UniversalMediaResolver()
   private val downloader = MediaDownloader(appContext)
+  private val settingsRepo = AppSettingsRepository(appContext)
   val networkMonitor = NetworkMonitor(appContext)
 
   private val _settings = MutableStateFlow(QueueSettings())
@@ -130,6 +135,7 @@ class DownloadQueueManager private constructor(private val appContext: Context) 
       .stateIn(scope, SharingStarted.WhileSubscribed(5000), QueueMetrics())
 
   private val activeJobs = ConcurrentHashMap<Long, Job>()
+  private val preResolvedMetadata = ConcurrentHashMap<Long, com.example.data.model.TikTokMediaMetadata>()
   private val pausedByUser = ConcurrentHashMap.newKeySet<Long>()
   private val cancelledByUser = ConcurrentHashMap.newKeySet<Long>()
   private val dispatchMutex = Mutex()
@@ -139,6 +145,23 @@ class DownloadQueueManager private constructor(private val appContext: Context) 
     scope.launch {
       // Recover gracefully if process was killed mid-download
       taskDao.requeueInterruptedTasks()
+    }
+    scope.launch {
+      settingsRepo.settings.collect { appSet ->
+        _settings.value =
+          QueueSettings(
+            autoOptimizeNetwork = appSet.autoOptimizeNetwork,
+            manualMaxConcurrency = appSet.manualConcurrency,
+            speedBoostThreads = appSet.speedBoostThreads,
+            wifiOnly = appSet.wifiOnly,
+            autoRetryFailed = appSet.autoRetryFailed,
+            notificationsEnabled = appSet.notificationsEnabled,
+            downloadLocation = appSet.downloadLocation,
+          )
+        if (_isQueueRunning.value) {
+          scheduleWorkers()
+        }
+      }
     }
     scope.launch {
       networkMonitor.networkState.collect { snap ->
@@ -245,13 +268,41 @@ class DownloadQueueManager private constructor(private val appContext: Context) 
         DownloadTaskEntity(
           canonicalKey = key,
           sourceUrl = cleanUrl,
-          title = "TikTok Download",
+          title = "Queued Download",
           format = format.name,
           preferWatermarkFree = preferWatermarkFree,
           status = QueueTaskStatus.QUEUED.name,
         )
       )
     if (insertedId != -1L) {
+      startQueue()
+      return true
+    }
+    return false
+  }
+
+  suspend fun enqueueResolvedMetadata(
+    metadata: com.example.data.model.TikTokMediaMetadata,
+    format: DownloadFormat,
+    preferWatermarkFree: Boolean,
+  ): Boolean {
+    val key = "${metadata.platform.name.lowercase()}_${metadata.videoId}__${format.name}__${System.currentTimeMillis() / 60000}"
+    val insertedId =
+      taskDao.insertIgnoreSingle(
+        DownloadTaskEntity(
+          canonicalKey = key,
+          sourceUrl = metadata.sourceUrl,
+          title = metadata.title,
+          authorHandle = metadata.authorHandle,
+          coverUrl = metadata.coverUrl,
+          format = format.name,
+          preferWatermarkFree = preferWatermarkFree,
+          totalBytes = metadata.estimatedSizeFor(format),
+          status = QueueTaskStatus.QUEUED.name,
+        )
+      )
+    if (insertedId != -1L) {
+      preResolvedMetadata[insertedId] = metadata
       startQueue()
       return true
     }
@@ -387,11 +438,16 @@ class DownloadQueueManager private constructor(private val appContext: Context) 
       try {
         taskDao.updateStatus(task.id, QueueTaskStatus.RESOLVING.name, errorMessage = null)
 
-        val metaResult = resolver.resolve(task.sourceUrl)
+        val cachedMeta = preResolvedMetadata.remove(task.id)
         val metadata =
-          metaResult.getOrElse { err ->
-            handleTaskFailure(task, err.message ?: "Unable to resolve TikTok link.")
-            return@launch
+          if (cachedMeta != null) {
+            cachedMeta
+          } else {
+            val metaResult = resolver.resolve(task.sourceUrl)
+            metaResult.getOrElse { err ->
+              handleTaskFailure(task, err.message ?: "Unable to resolve media link.")
+              return@launch
+            }
           }
 
         val format = task.formatEnum
@@ -417,6 +473,7 @@ class DownloadQueueManager private constructor(private val appContext: Context) 
             maxThreads = threads,
             resumeTempPath = partPath,
             preservePartOnCancel = true,
+            downloadLocation = _settings.value.downloadLocation,
           )
           .collect { streamState ->
             when (streamState) {
@@ -523,6 +580,7 @@ class DownloadQueueManager private constructor(private val appContext: Context) 
   }
 
   private fun ensureForegroundServiceStarted() {
+    if (!_settings.value.notificationsEnabled) return
     try {
       val intent = Intent(appContext, DownloadQueueService::class.java).apply {
         action = DownloadQueueService.ACTION_START

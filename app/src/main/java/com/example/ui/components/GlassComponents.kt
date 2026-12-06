@@ -67,89 +67,81 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.ui.theme.BrandGradientBrush
 import com.example.ui.theme.ErrorCrimson
-import com.example.ui.theme.GlassBorderHighlight
-import com.example.ui.theme.GlassBorderSubtle
-import com.example.ui.theme.GlassFillBottom
-import com.example.ui.theme.GlassFillElevated
-import com.example.ui.theme.GlassFillTop
 import com.example.ui.theme.JetBrainsMonoFamily
-import com.example.ui.theme.ObsidianBg
-import com.example.ui.theme.PrismCoral
-import com.example.ui.theme.PrismCyan
-import com.example.ui.theme.PrismViolet
+import com.example.ui.theme.SnapOrange
+import com.example.ui.theme.SnapPurple
+import com.example.ui.theme.SnapRed
 import com.example.ui.theme.SuccessEmerald
-import com.example.ui.theme.TextMuted
-import com.example.ui.theme.TextPrimary
-import com.example.ui.theme.TextSecondary
+import com.example.ui.theme.YodaTheme
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 
 @Composable
 fun PrismAtmosphericBackdrop(modifier: Modifier = Modifier) {
-  val transition = rememberInfiniteTransition(label = "ios_glass_backdrop")
+  val tokens = YodaTheme.glass
+  val transition = rememberInfiniteTransition(label = "snaptube_glass_backdrop")
   val drift by
     transition.animateFloat(
       initialValue = 0f,
       targetValue = (2f * PI).toFloat(),
       animationSpec =
         infiniteRepeatable(
-          animation = tween(durationMillis = 22000, easing = LinearEasing),
+          animation = tween(durationMillis = 20000, easing = LinearEasing),
           repeatMode = RepeatMode.Restart,
         ),
-      label = "mist_drift",
+      label = "aura_drift",
     )
+
+  val orbAlpha = if (tokens.isDark) 0.17f else 0.11f
 
   Canvas(
     modifier =
       modifier
         .fillMaxSize()
-        .background(
-          Brush.verticalGradient(
-            listOf(Color(0xFF0A0F1E), ObsidianBg, Color(0xFF070A12))
-          )
-        )
+        .background(Brush.verticalGradient(listOf(tokens.bgTop, tokens.bgBottom)))
   ) {
     val w = size.width
     val h = size.height
 
-    val topMist = Offset(w * (0.24f + 0.06f * cos(drift)), h * (0.14f + 0.04f * sin(drift)))
+    val redOrb = Offset(w * (0.18f + 0.06f * cos(drift)), h * (0.12f + 0.04f * sin(drift)))
     drawCircle(
       brush =
         Brush.radialGradient(
-          colors = listOf(PrismCoral.copy(alpha = 0.16f), Color.Transparent),
-          center = topMist,
+          colors = listOf(SnapRed.copy(alpha = orbAlpha), Color.Transparent),
+          center = redOrb,
           radius = w * 0.85f,
         ),
-      center = topMist,
+      center = redOrb,
       radius = w * 0.85f,
     )
 
-    val iceMist =
-      Offset(w * (0.78f + 0.05f * sin(drift * 0.7f)), h * (0.34f + 0.04f * cos(drift * 0.7f)))
+    val orangeOrb =
+      Offset(w * (0.85f + 0.05f * sin(drift * 0.7f)), h * (0.28f + 0.05f * cos(drift * 0.7f)))
     drawCircle(
       brush =
         Brush.radialGradient(
-          colors = listOf(PrismCyan.copy(alpha = 0.12f), Color.Transparent),
-          center = iceMist,
+          colors = listOf(SnapOrange.copy(alpha = orbAlpha * 0.85f), Color.Transparent),
+          center = orangeOrb,
           radius = w * 0.72f,
         ),
-      center = iceMist,
+      center = orangeOrb,
       radius = w * 0.72f,
     )
 
-    val bottomMist =
-      Offset(w * (0.45f + 0.06f * cos(drift * 0.5f)), h * (0.82f + 0.04f * sin(drift * 0.5f)))
+    val purpleOrb =
+      Offset(w * (0.45f + 0.07f * cos(drift * 0.5f)), h * (0.82f + 0.05f * sin(drift * 0.5f)))
     drawCircle(
       brush =
         Brush.radialGradient(
-          colors = listOf(PrismViolet.copy(alpha = 0.11f), Color.Transparent),
-          center = bottomMist,
-          radius = w * 0.82f,
+          colors = listOf(SnapPurple.copy(alpha = orbAlpha * 0.9f), Color.Transparent),
+          center = purpleOrb,
+          radius = w * 0.9f,
         ),
-      center = bottomMist,
-      radius = w * 0.82f,
+      center = purpleOrb,
+      radius = w * 0.9f,
     )
   }
 }
@@ -157,27 +149,29 @@ fun PrismAtmosphericBackdrop(modifier: Modifier = Modifier) {
 @Composable
 fun GlassCard(
   modifier: Modifier = Modifier,
-  cornerRadius: Dp = 26.dp,
+  cornerRadius: Dp = 24.dp,
   elevated: Boolean = false,
-  borderColors: List<Color> = listOf(GlassBorderHighlight, GlassBorderSubtle),
-  contentPadding: PaddingValues = PaddingValues(18.dp),
+  borderColors: List<Color>? = null,
+  contentPadding: PaddingValues = PaddingValues(16.dp),
   onClick: (() -> Unit)? = null,
   content: @Composable BoxScope.() -> Unit,
 ) {
+  val tokens = YodaTheme.glass
   val shape = RoundedCornerShape(cornerRadius)
   val fillBrush =
     if (elevated) {
-      Brush.verticalGradient(listOf(GlassFillElevated, GlassFillTop))
+      Brush.verticalGradient(listOf(tokens.glassElevated, tokens.glassTop))
     } else {
-      Brush.verticalGradient(listOf(GlassFillTop, GlassFillBottom))
+      Brush.verticalGradient(listOf(tokens.glassTop, tokens.glassBottom))
     }
-  val borderBrush = Brush.verticalGradient(colors = borderColors)
+  val resolvedBorders = borderColors ?: listOf(tokens.borderHighlight, tokens.borderSubtle)
+  val borderBrush = Brush.verticalGradient(colors = resolvedBorders)
 
   val interactionModifier =
     if (onClick != null) {
       Modifier.clickable(
         interactionSource = remember { MutableInteractionSource() },
-        indication = ripple(color = Color.White.copy(alpha = 0.25f)),
+        indication = ripple(color = SnapOrange.copy(alpha = 0.25f)),
         onClick = onClick,
       )
     } else {
@@ -202,31 +196,52 @@ fun PrismPrimaryButton(
   onClick: () -> Unit,
   modifier: Modifier = Modifier,
   enabled: Boolean = true,
+  pulse: Boolean = false,
   leadingIcon: (@Composable () -> Unit)? = null,
 ) {
+  val tokens = YodaTheme.glass
   val interactionSource = remember { MutableInteractionSource() }
   val isPressed by interactionSource.collectIsPressedAsState()
-  val scale by
+  val pressScale by
     animateFloatAsState(
-      targetValue = if (isPressed && enabled) 0.97f else 1f,
+      targetValue = if (isPressed && enabled) 0.96f else 1f,
       animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
-      label = "ios_btn_scale",
+      label = "gradient_btn_scale",
     )
 
+  val pulseScale =
+    if (pulse && enabled) {
+      val inf = rememberInfiniteTransition(label = "cta_pulse")
+      val anim by
+        inf.animateFloat(
+          initialValue = 1f,
+          targetValue = 1.022f,
+          animationSpec =
+            infiniteRepeatable(
+              animation = tween(1200, easing = FastOutSlowInEasing),
+              repeatMode = RepeatMode.Reverse,
+            ),
+          label = "cta_pulse_scale",
+        )
+      anim
+    } else 1f
+
   val shape = RoundedCornerShape(999.dp)
-  val bgColor = if (enabled) Color.White else Color.White.copy(alpha = 0.14f)
+  val bgBrush =
+    if (enabled) BrandGradientBrush
+    else Brush.linearGradient(listOf(tokens.trackColor, tokens.trackColor))
 
   Box(
     modifier =
       modifier
-        .scale(scale)
+        .scale(pressScale * pulseScale)
         .heightIn(min = 50.dp)
         .clip(shape)
-        .background(bgColor)
+        .background(bgBrush)
         .clickable(
           enabled = enabled,
           interactionSource = interactionSource,
-          indication = ripple(color = ObsidianBg.copy(alpha = 0.2f)),
+          indication = ripple(color = Color.White.copy(alpha = 0.28f)),
           onClick = onClick,
         )
         .padding(horizontal = 20.dp, vertical = 13.dp),
@@ -243,7 +258,7 @@ fun PrismPrimaryButton(
       Text(
         text = text,
         style = MaterialTheme.typography.labelLarge,
-        color = if (enabled) ObsidianBg else TextMuted,
+        color = if (enabled) Color.White else tokens.textMuted,
         fontWeight = FontWeight.SemiBold,
       )
     }
@@ -256,33 +271,42 @@ fun GlassActionChip(
   onClick: () -> Unit,
   modifier: Modifier = Modifier,
   selected: Boolean = false,
-  accentColor: Color = Color.White,
+  accentColor: Color = SnapRed,
   leadingIcon: (@Composable () -> Unit)? = null,
 ) {
+  val tokens = YodaTheme.glass
+  val interactionSource = remember { MutableInteractionSource() }
+  val isPressed by interactionSource.collectIsPressedAsState()
+  val scale by
+    animateFloatAsState(
+      targetValue = if (isPressed) 0.96f else 1f,
+      animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+      label = "chip_scale",
+    )
+
   val shape = RoundedCornerShape(999.dp)
-  val bg =
+  val bgBrush =
     if (selected) {
-      Color.White.copy(alpha = 0.22f)
+      Brush.linearGradient(
+        listOf(accentColor.copy(alpha = 0.28f), SnapPurple.copy(alpha = 0.20f))
+      )
     } else {
-      Color.White.copy(alpha = 0.08f)
+      Brush.linearGradient(listOf(tokens.glassTop, tokens.glassBottom))
     }
-  val border =
-    if (selected) {
-      Color.White.copy(alpha = 0.45f)
-    } else {
-      GlassBorderSubtle
-    }
+  val borderColor =
+    if (selected) accentColor.copy(alpha = 0.72f) else tokens.borderSubtle
 
   Row(
     modifier =
       modifier
+        .scale(scale)
         .heightIn(min = 48.dp)
         .clip(shape)
-        .background(bg)
-        .border(0.85.dp, border, shape)
+        .background(bgBrush)
+        .border(0.9.dp, borderColor, shape)
         .clickable(
-          interactionSource = remember { MutableInteractionSource() },
-          indication = ripple(color = Color.White.copy(alpha = 0.25f)),
+          interactionSource = interactionSource,
+          indication = ripple(color = accentColor.copy(alpha = 0.25f)),
           onClick = onClick,
         )
         .padding(horizontal = 16.dp, vertical = 10.dp),
@@ -296,7 +320,7 @@ fun GlassActionChip(
     Text(
       text = text,
       style = MaterialTheme.typography.labelLarge,
-      color = if (selected) TextPrimary else TextSecondary,
+      color = if (selected) tokens.textPrimary else tokens.textSecondary,
       fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
     )
   }
@@ -305,21 +329,71 @@ fun GlassActionChip(
 @Composable
 fun GlassBadge(
   text: String,
-  accentColor: Color = TextPrimary,
+  accentColor: Color = SnapOrange,
   modifier: Modifier = Modifier,
 ) {
+  val tokens = YodaTheme.glass
   Surface(
     modifier = modifier,
     shape = RoundedCornerShape(999.dp),
-    color = Color.White.copy(alpha = 0.10f),
-    border = BorderStroke(0.75.dp, Color.White.copy(alpha = 0.22f)),
+    color = accentColor.copy(alpha = if (tokens.isDark) 0.16f else 0.12f),
+    border = BorderStroke(0.75.dp, accentColor.copy(alpha = 0.45f)),
   ) {
     Text(
       text = text,
       style = MaterialTheme.typography.labelSmall,
-      color = accentColor,
-      fontWeight = FontWeight.Medium,
+      color = if (tokens.isDark) Color.White else accentColor,
+      fontWeight = FontWeight.SemiBold,
       modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+    )
+  }
+}
+
+@Composable
+fun CircularTaskProgressRing(
+  progress: Float,
+  percentageText: String,
+  accentColor: Color = SnapOrange,
+  modifier: Modifier = Modifier,
+) {
+  val tokens = YodaTheme.glass
+  val animatedProgress by
+    animateFloatAsState(
+      targetValue = progress.coerceIn(0f, 1f),
+      animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
+      label = "task_ring_anim",
+    )
+
+  Box(modifier = modifier.size(52.dp), contentAlignment = Alignment.Center) {
+    Canvas(modifier = Modifier.fillMaxSize()) {
+      val stroke = 4.5.dp.toPx()
+      val inset = stroke / 2f
+      val arcSize = Size(size.width - stroke, size.height - stroke)
+      drawArc(
+        color = tokens.trackColor,
+        startAngle = 0f,
+        sweepAngle = 360f,
+        useCenter = false,
+        topLeft = Offset(inset, inset),
+        size = arcSize,
+        style = Stroke(width = stroke, cap = StrokeCap.Round),
+      )
+      drawArc(
+        brush = Brush.sweepGradient(listOf(SnapRed, accentColor, SnapPurple, SnapRed)),
+        startAngle = -90f,
+        sweepAngle = (animatedProgress * 360f).coerceAtLeast(10f),
+        useCenter = false,
+        topLeft = Offset(inset, inset),
+        size = arcSize,
+        style = Stroke(width = stroke, cap = StrokeCap.Round),
+      )
+    }
+    Text(
+      text = percentageText,
+      fontFamily = JetBrainsMonoFamily,
+      fontSize = 11.sp,
+      fontWeight = FontWeight.Bold,
+      color = tokens.textPrimary,
     )
   }
 }
@@ -341,11 +415,12 @@ fun AnimatedDownloadRing(
   statusMessage: String,
   modifier: Modifier = Modifier,
 ) {
+  val tokens = YodaTheme.glass
   val animatedProgress by
     animateFloatAsState(
       targetValue = progress.coerceIn(0f, 1f),
       animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
-      label = "ios_download_arc",
+      label = "snaptube_download_arc",
     )
 
   val errorShake = remember { Animatable(0f) }
@@ -364,10 +439,7 @@ fun AnimatedDownloadRing(
     modifier = modifier.fillMaxWidth().graphicsLayer { translationX = errorShake.value },
     horizontalAlignment = Alignment.CenterHorizontally,
   ) {
-    Box(
-      modifier = Modifier.size(180.dp),
-      contentAlignment = Alignment.Center,
-    ) {
+    Box(modifier = Modifier.size(168.dp), contentAlignment = Alignment.Center) {
       Canvas(modifier = Modifier.fillMaxSize()) {
         val strokePx = 10.dp.toPx()
         val inset = strokePx / 2f + 8.dp.toPx()
@@ -375,7 +447,7 @@ fun AnimatedDownloadRing(
         val topLeft = Offset(inset, inset)
 
         drawArc(
-          color = Color.White.copy(alpha = 0.12f),
+          color = tokens.trackColor,
           startAngle = 0f,
           sweepAngle = 360f,
           useCenter = false,
@@ -392,7 +464,7 @@ fun AnimatedDownloadRing(
               else (animatedProgress * 360f).coerceAtLeast(10f)
 
             drawArc(
-              brush = Brush.sweepGradient(listOf(Color.White, PrismCyan, Color.White)),
+              brush = Brush.sweepGradient(listOf(SnapRed, SnapOrange, SnapPurple, SnapRed)),
               startAngle = -90f,
               sweepAngle = sweep,
               useCenter = false,
@@ -443,7 +515,7 @@ fun AnimatedDownloadRing(
           (fadeIn(tween(200)) + scaleIn(initialScale = 0.88f, animationSpec = spring()))
             .togetherWith(fadeOut(tween(150)))
         },
-        label = "ios_ring_center",
+        label = "ring_center_state",
       ) { currentState ->
         when (currentState) {
           RingVisualState.DOWNLOADING,
@@ -452,16 +524,16 @@ fun AnimatedDownloadRing(
               Text(
                 text = if (currentState == RingVisualState.SAVING) "100%" else "$percentage%",
                 fontFamily = JetBrainsMonoFamily,
-                fontWeight = FontWeight.SemiBold,
-                fontSize = 32.sp,
-                color = TextPrimary,
+                fontWeight = FontWeight.Bold,
+                fontSize = 30.sp,
+                color = tokens.textPrimary,
               )
               if (speedLabel.isNotBlank()) {
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
                   text = speedLabel,
                   style = MaterialTheme.typography.labelMedium,
-                  color = PrismCyan,
+                  color = SnapOrange,
                 )
               }
             }
@@ -470,7 +542,7 @@ fun AnimatedDownloadRing(
           RingVisualState.SUCCESS -> {
             Box(
               modifier =
-                Modifier.size(64.dp)
+                Modifier.size(60.dp)
                   .clip(CircleShape)
                   .background(SuccessEmerald.copy(alpha = 0.18f)),
               contentAlignment = Alignment.Center,
@@ -479,7 +551,7 @@ fun AnimatedDownloadRing(
                 imageVector = Icons.Rounded.Check,
                 contentDescription = "Complete",
                 tint = SuccessEmerald,
-                modifier = Modifier.size(34.dp),
+                modifier = Modifier.size(32.dp),
               )
             }
           }
@@ -487,7 +559,7 @@ fun AnimatedDownloadRing(
           RingVisualState.ERROR -> {
             Box(
               modifier =
-                Modifier.size(64.dp)
+                Modifier.size(60.dp)
                   .clip(CircleShape)
                   .background(ErrorCrimson.copy(alpha = 0.18f)),
               contentAlignment = Alignment.Center,
@@ -496,7 +568,7 @@ fun AnimatedDownloadRing(
                 imageVector = Icons.Rounded.Close,
                 contentDescription = "Failed",
                 tint = ErrorCrimson,
-                modifier = Modifier.size(34.dp),
+                modifier = Modifier.size(32.dp),
               )
             }
           }
@@ -513,7 +585,7 @@ fun AnimatedDownloadRing(
         when (state) {
           RingVisualState.SUCCESS -> SuccessEmerald
           RingVisualState.ERROR -> ErrorCrimson
-          else -> TextPrimary
+          else -> tokens.textPrimary
         },
       textAlign = TextAlign.Center,
     )
@@ -523,7 +595,7 @@ fun AnimatedDownloadRing(
       Text(
         text = sizeLabel,
         style = MaterialTheme.typography.labelMedium,
-        color = TextSecondary,
+        color = tokens.textSecondary,
         textAlign = TextAlign.Center,
       )
     }

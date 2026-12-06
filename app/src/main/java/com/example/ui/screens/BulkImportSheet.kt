@@ -46,14 +46,11 @@ import com.example.ui.components.GlassBadge
 import com.example.ui.components.GlassCard
 import com.example.ui.components.PrismPrimaryButton
 import com.example.ui.theme.ErrorCrimson
-import com.example.ui.theme.GlassBorderSubtle
-import com.example.ui.theme.ObsidianBg
-import com.example.ui.theme.PrismCyan
-import com.example.ui.theme.SuccessEmerald
-import com.example.ui.theme.TextMuted
-import com.example.ui.theme.TextPrimary
-import com.example.ui.theme.TextSecondary
+import com.example.ui.theme.SnapOrange
+import com.example.ui.theme.SnapPurple
+import com.example.ui.theme.SnapRed
 import com.example.ui.theme.WarningAmber
+import com.example.ui.theme.YodaTheme
 import com.example.ui.viewmodel.QueueUiExtras
 import com.example.util.BulkUrlParser
 
@@ -67,6 +64,7 @@ fun BulkImportDialog(
   onImportTxtUri: (Uri) -> Unit,
   onDismiss: () -> Unit,
 ) {
+  val tokens = YodaTheme.glass
   val txtPickerLauncher =
     rememberLauncherForActivityResult(contract = ActivityResultContracts.OpenDocument()) { uri ->
       if (uri != null) {
@@ -100,40 +98,40 @@ fun BulkImportDialog(
         ) {
           Column(modifier = Modifier.weight(1f)) {
             Text(
-              text = "Bulk Import",
+              text = "Bulk Link Import",
               style = MaterialTheme.typography.titleLarge,
-              color = TextPrimary,
+              color = tokens.textPrimary,
             )
             Text(
-              text = "Paste multiple links or import a .TXT file",
+              text = "YouTube, TikTok, Facebook, Instagram & web links",
               style = MaterialTheme.typography.bodyMedium,
-              color = TextSecondary,
+              color = tokens.textSecondary,
             )
           }
           IconButton(onClick = onDismiss) {
             Icon(
               imageVector = Icons.Rounded.Close,
               contentDescription = "Close bulk importer",
-              tint = TextPrimary,
+              tint = tokens.textPrimary,
             )
           }
         }
 
-        // Format Selection
         Row(
           modifier = Modifier.fillMaxWidth(),
           horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
           GlassActionChip(
-            text = "HD MP4",
-            selected = extras.bulkFormat == DownloadFormat.MP4_HD,
-            onClick = { onSelectFormat(DownloadFormat.MP4_HD) },
+            text = "1080p MP4",
+            selected = extras.bulkFormat == DownloadFormat.MP4_1080P || extras.bulkFormat == DownloadFormat.MP4_HD,
+            accentColor = SnapRed,
+            onClick = { onSelectFormat(DownloadFormat.MP4_1080P) },
             modifier = Modifier.weight(1f).testTag("bulk_format_mp4"),
             leadingIcon = {
               Icon(
                 imageVector = Icons.Rounded.Hd,
                 contentDescription = null,
-                tint = if (extras.bulkFormat == DownloadFormat.MP4_HD) Color.White else TextSecondary,
+                tint = SnapRed,
                 modifier = Modifier.size(18.dp),
               )
             },
@@ -141,14 +139,14 @@ fun BulkImportDialog(
           GlassActionChip(
             text = "MP3 Audio",
             selected = extras.bulkFormat == DownloadFormat.MP3_AUDIO,
+            accentColor = SnapPurple,
             onClick = { onSelectFormat(DownloadFormat.MP3_AUDIO) },
             modifier = Modifier.weight(1f).testTag("bulk_format_mp3"),
             leadingIcon = {
               Icon(
                 imageVector = Icons.Rounded.MusicNote,
                 contentDescription = null,
-                tint =
-                  if (extras.bulkFormat == DownloadFormat.MP3_AUDIO) Color.White else TextSecondary,
+                tint = SnapPurple,
                 modifier = Modifier.size(18.dp),
               )
             },
@@ -160,16 +158,16 @@ fun BulkImportDialog(
             modifier =
               Modifier.fillMaxWidth()
                 .clip(RoundedCornerShape(18.dp))
-                .background(Color.White.copy(alpha = 0.05f))
+                .background(tokens.glassTop)
                 .clickable { onToggleWatermarkFree() }
                 .padding(horizontal = 14.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
           ) {
             Text(
-              text = "No Watermark HD",
+              text = "Prefer No Watermark HD",
               style = MaterialTheme.typography.titleMedium,
-              color = TextPrimary,
+              color = tokens.textPrimary,
             )
             Switch(
               checked = extras.preferWatermarkFree,
@@ -177,35 +175,32 @@ fun BulkImportDialog(
               colors =
                 SwitchDefaults.colors(
                   checkedThumbColor = Color.White,
-                  checkedTrackColor = SuccessEmerald,
-                  uncheckedThumbColor = TextSecondary,
-                  uncheckedTrackColor = Color.White.copy(alpha = 0.16f),
+                  checkedTrackColor = SnapOrange,
                 ),
             )
           }
         }
 
-        // Multi-line Paste Area
         OutlinedTextField(
           value = extras.bulkInputText,
           onValueChange = onTextChanged,
           modifier = Modifier.fillMaxWidth().height(170.dp).testTag("bulk_urls_input"),
           placeholder = {
             Text(
-              text = "Paste 100+ TikTok links here (one per line, comma, or space separated)…",
-              color = TextMuted,
+              text = "Paste 100+ video links here (one per line, comma, or space separated)…",
+              color = tokens.textMuted,
             )
           },
           shape = RoundedCornerShape(20.dp),
           colors =
             OutlinedTextFieldDefaults.colors(
-              focusedBorderColor = Color.White.copy(alpha = 0.35f),
-              unfocusedBorderColor = GlassBorderSubtle,
-              focusedContainerColor = Color.White.copy(alpha = 0.08f),
-              unfocusedContainerColor = Color.White.copy(alpha = 0.05f),
-              focusedTextColor = TextPrimary,
-              unfocusedTextColor = TextPrimary,
-              cursorColor = Color.White,
+              focusedBorderColor = SnapOrange,
+              unfocusedBorderColor = tokens.borderSubtle,
+              focusedContainerColor = tokens.glassTop,
+              unfocusedContainerColor = tokens.glassBottom,
+              focusedTextColor = tokens.textPrimary,
+              unfocusedTextColor = tokens.textPrimary,
+              cursorColor = SnapOrange,
             ),
         )
 
@@ -213,7 +208,7 @@ fun BulkImportDialog(
           Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             GlassBadge(
               text = "${livePreviewStats.validUrls.size} valid",
-              accentColor = PrismCyan,
+              accentColor = SnapOrange,
             )
             if (livePreviewStats.duplicateInBatchCount > 0) {
               GlassBadge(
@@ -245,12 +240,13 @@ fun BulkImportDialog(
           GlassActionChip(
             text = "Import .TXT",
             onClick = { txtPickerLauncher.launch(arrayOf("text/plain")) },
+            accentColor = SnapPurple,
             modifier = Modifier.weight(1f).testTag("import_txt_button"),
             leadingIcon = {
               Icon(
                 imageVector = Icons.Rounded.Description,
                 contentDescription = null,
-                tint = Color.White,
+                tint = SnapPurple,
                 modifier = Modifier.size(18.dp),
               )
             },
@@ -264,7 +260,7 @@ fun BulkImportDialog(
             leadingIcon = {
               if (extras.isImporting) {
                 CircularProgressIndicator(
-                  color = ObsidianBg,
+                  color = Color.White,
                   strokeWidth = 2.dp,
                   modifier = Modifier.size(16.dp),
                 )
@@ -272,7 +268,7 @@ fun BulkImportDialog(
                 Icon(
                   imageVector = Icons.Rounded.Bolt,
                   contentDescription = null,
-                  tint = ObsidianBg,
+                  tint = Color.White,
                   modifier = Modifier.size(18.dp),
                 )
               }

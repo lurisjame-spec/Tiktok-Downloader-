@@ -10,6 +10,7 @@ import android.provider.MediaStore
 import com.example.data.model.DownloadFormat
 import com.example.data.model.DownloadStreamState
 import com.example.data.model.TikTokMediaMetadata
+import com.example.data.settings.DownloadLocation
 import java.io.BufferedOutputStream
 import java.io.File
 import java.io.FileInputStream
@@ -74,10 +75,13 @@ class MediaDownloader(
     maxThreads: Int = 4,
     resumeTempPath: String? = null,
     preservePartOnCancel: Boolean = false,
+    streamUrlOverride: String? = null,
+    downloadLocation: DownloadLocation = DownloadLocation.MOVIES_MUSIC,
   ): Flow<DownloadStreamState> =
     flow {
       val targetUrl =
         when {
+          !streamUrlOverride.isNullOrBlank() -> streamUrlOverride
           !format.isAudio && !preferWatermarkFree && metadata.watermarkedVideoUrl != null ->
             metadata.watermarkedVideoUrl
           else -> metadata.urlFor(format)
@@ -98,8 +102,8 @@ class MediaDownloader(
           .removePrefix("@")
           .replace(Regex("[^a-zA-Z0-9_-]"), "")
           .take(24)
-          .ifBlank { "creator" }
-      val fileName = "YodaSave_${safeAuthor}_${metadata.videoId}.${format.extension}"
+          .ifBlank { "media" }
+      val fileName = "YodaSave_${safeAuthor}_${metadata.videoId}_${format.shortTag.replace(" ", "")}.${format.extension}"
       val tempFile =
         if (!resumeTempPath.isNullOrBlank()) File(resumeTempPath)
         else File(context.cacheDir, "part_${metadata.videoId}_${format.name}.${format.extension}")
@@ -172,7 +176,7 @@ class MediaDownloader(
         )
 
         emit(DownloadStreamState.Saving(format))
-        val savedUri = persistToMediaStore(tempFile, fileName, format)
+        val savedUri = persistToMediaStore(tempFile, fileName, format, downloadLocation)
         emit(
           DownloadStreamState.Completed(
             mediaUri = savedUri.toString(),
@@ -420,22 +424,27 @@ class MediaDownloader(
     sourceFile: File,
     fileName: String,
     format: DownloadFormat,
+    downloadLocation: DownloadLocation = DownloadLocation.MOVIES_MUSIC,
   ): Uri {
     val resolver = context.contentResolver
 
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
       val collectionUri =
-        if (format.isAudio) {
-          MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
-        } else {
-          MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+        when {
+          downloadLocation == DownloadLocation.DOWNLOADS ->
+            MediaStore.Downloads.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+          format.isAudio ->
+            MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+          else ->
+            MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
         }
 
       val relativeFolder =
-        if (format.isAudio) {
-          "${Environment.DIRECTORY_MUSIC}/YodaSave"
-        } else {
-          "${Environment.DIRECTORY_MOVIES}/YodaSave"
+        when {
+          downloadLocation == DownloadLocation.DOWNLOADS ->
+            "${Environment.DIRECTORY_DOWNLOADS}/YodaSave"
+          format.isAudio -> "${Environment.DIRECTORY_MUSIC}/YodaSave"
+          else -> "${Environment.DIRECTORY_MOVIES}/YodaSave"
         }
 
       val values =
@@ -448,12 +457,12 @@ class MediaDownloader(
 
       val itemUri =
         resolver.insert(collectionUri, values)
-          ?: throw IOException("Failed to create MediaStore entry in Gallery.")
+          ?: throw IOException("Failed to create MediaStore entry.")
 
       try {
         resolver.openOutputStream(itemUri)?.use { out ->
           FileInputStream(sourceFile).use { input -> input.copyTo(out, BUFFER_SIZE) }
-        } ?: throw IOException("Failed to open Gallery output stream.")
+        } ?: throw IOException("Failed to open destination output stream.")
 
         val publishValues = ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }
         resolver.update(itemUri, publishValues, null, null)
@@ -463,10 +472,13 @@ class MediaDownloader(
         throw e
       }
     } else {
-      val dir =
-        context.getExternalFilesDir(
-          if (format.isAudio) Environment.DIRECTORY_MUSIC else Environment.DIRECTORY_MOVIES
-        ) ?: context.filesDir
+      val baseType =
+        when {
+          downloadLocation == DownloadLocation.DOWNLOADS -> Environment.DIRECTORY_DOWNLOADS
+          format.isAudio -> Environment.DIRECTORY_MUSIC
+          else -> Environment.DIRECTORY_MOVIES
+        }
+      val dir = context.getExternalFilesDir(baseType) ?: context.filesDir
       val folder = File(dir, "YodaSave").apply { mkdirs() }
       val destFile = File(folder, fileName)
       sourceFile.copyTo(destFile, overwrite = true)

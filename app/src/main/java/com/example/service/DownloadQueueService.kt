@@ -131,7 +131,7 @@ class DownloadQueueService : Service() {
             NotificationManager.IMPORTANCE_LOW,
           )
           .apply {
-            description = "Shows real-time progress for bulk TikTok downloads"
+            description = "Shows real-time progress for active media downloads"
             setShowBadge(false)
           }
       val nm = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
@@ -171,7 +171,7 @@ class DownloadQueueService : Service() {
 
     return NotificationCompat.Builder(this, CHANNEL_ID)
       .setSmallIcon(R.drawable.ic_launcher_foreground)
-      .setContentTitle("YodaSave Smart Queue")
+      .setContentTitle("YodaSave Downloads")
       .setContentText(contentText)
       .setOngoing(true)
       .setOnlyAlertOnce(true)

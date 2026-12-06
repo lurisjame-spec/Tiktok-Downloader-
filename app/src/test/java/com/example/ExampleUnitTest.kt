@@ -1,8 +1,11 @@
 package com.example
 
 import com.example.data.model.DownloadFormat
+import com.example.data.model.MediaPlatform
 import com.example.data.model.TikTokMediaMetadata
 import com.example.data.network.TikTokResolverService
+import com.example.data.network.UniversalMediaResolver
+import com.example.util.BulkUrlParser
 import com.example.util.Formatters
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -10,18 +13,35 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ExampleUnitTest {
-  private val resolver = TikTokResolverService()
+  private val tikTokResolver = TikTokResolverService()
+  private val universalResolver = UniversalMediaResolver(tikTokResolver)
 
   @Test
   fun extractTikTokUrl_extractsFromSharedCaptionText() {
     val raw = "Check out this cool video! https://vm.tiktok.com/ZM8abc123/ #fyp"
-    assertEquals("https://vm.tiktok.com/ZM8abc123/", resolver.extractTikTokUrl(raw))
+    assertEquals("https://vm.tiktok.com/ZM8abc123/", tikTokResolver.extractTikTokUrl(raw))
   }
 
   @Test
   fun extractTikTokUrl_rejectsNonTikTokUrl() {
-    assertNull(resolver.extractTikTokUrl("https://example.com/video/123"))
-    assertNull(resolver.extractTikTokUrl("   "))
+    assertNull(tikTokResolver.extractTikTokUrl("https://example.com/video/123"))
+    assertNull(tikTokResolver.extractTikTokUrl("   "))
+  }
+
+  @Test
+  fun platformDetection_recognizesAllSupportedPlatformsAndDirectVideo() {
+    assertEquals(MediaPlatform.YOUTUBE, MediaPlatform.detectFromUrl("https://youtu.be/dQw4w9WgXcQ"))
+    assertEquals(MediaPlatform.FACEBOOK, MediaPlatform.detectFromUrl("https://fb.watch/abc123/"))
+    assertEquals(MediaPlatform.INSTAGRAM, MediaPlatform.detectFromUrl("https://www.instagram.com/reel/XYZ/"))
+    assertEquals(MediaPlatform.TIKTOK, MediaPlatform.detectFromUrl("https://vm.tiktok.com/ZM8abc123/"))
+    assertEquals(MediaPlatform.DIRECT_MEDIA, MediaPlatform.detectFromUrl("https://cdn.site.com/clip.mp4"))
+    assertEquals(MediaPlatform.CHROME_WEB, MediaPlatform.detectFromUrl("https://news.example.com/watch"))
+  }
+
+  @Test
+  fun universalExtractor_extractsAnyHttpLink() {
+    val shared = "Watch this: https://www.youtube.com/watch?v=dQw4w9WgXcQ via Chrome"
+    assertEquals("https://www.youtube.com/watch?v=dQw4w9WgXcQ", universalResolver.extractAnyUrl(shared))
   }
 
   @Test
@@ -59,29 +79,29 @@ class ExampleUnitTest {
   }
 
   @Test
-  fun bulkUrlParser_handles500PlusLinksWithDeduplicationAndValidation() {
+  fun bulkUrlParser_handlesMultiPlatformAnd500PlusLinks() {
     val lines = buildString {
-      for (i in 1..510) {
+      for (i in 1..505) {
         appendLine("https://www.tiktok.com/@creator/video/${1000000000L + i}?_t=abc")
       }
-      // Duplicate by video ID with different query params
       appendLine("https://www.tiktok.com/@creator/video/1000000001?_r=1")
-      // Short link
-      appendLine("https://vm.tiktok.com/ZM999test/")
-      // Invalid URL and comment
+      appendLine("https://www.youtube.com/watch?v=dQw4w9WgXcQ")
+      appendLine("https://www.instagram.com/reel/C123456789/")
+      appendLine("https://fb.watch/xyz987/")
+      appendLine("https://cdn.example.org/video/sample.mp4")
       appendLine("# comment line")
-      appendLine("https://not-tiktok.example.com/123")
+      appendLine("https://not-media.example.com/about-us")
     }
-    val parsed = com.example.util.BulkUrlParser.parseFromText(lines, DownloadFormat.MP4_HD.name)
-    assertEquals(511, parsed.validUrls.size)
+    val parsed = BulkUrlParser.parseFromText(lines, DownloadFormat.MP4_1080P.name)
+    assertEquals(509, parsed.validUrls.size)
     assertEquals(1, parsed.duplicateInBatchCount)
     assertEquals(1, parsed.invalidCount)
 
     val streamParsed =
-      com.example.util.BulkUrlParser.parseFromStream(
+      BulkUrlParser.parseFromStream(
         lines.byteInputStream(),
         DownloadFormat.MP3_AUDIO.name,
       )
-    assertEquals(511, streamParsed.validUrls.size)
+    assertEquals(509, streamParsed.validUrls.size)
   }
 }

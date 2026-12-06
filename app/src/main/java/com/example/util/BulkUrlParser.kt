@@ -12,23 +12,36 @@ data class ParsedBulkUrls(
 )
 
 object BulkUrlParser {
-  private val TIKTOK_URL_REGEX =
-    Regex("""https?://(?:[\w-]+\.)?tiktok\.com/[^\s,"'<>\]\)]+""", RegexOption.IGNORE_CASE)
+  private val SUPPORTED_URL_REGEX =
+    Regex(
+      """https?://(?:[\w-]+\.)?(?:tiktok\.com|youtube\.com|youtu\.be|facebook\.com|fb\.watch|instagram\.com|instagr\.am|vimeo\.com|dailymotion\.com|x\.com|twitter\.com)/[^\s,"'<>\]\)]+|https?://[^\s,"'<>\]\)]+\.(?:mp4|webm|mkv|mov|mp3|m4a|m3u8)(?:\?[^\s,"'<>\]\)]*)?""",
+      RegexOption.IGNORE_CASE,
+    )
   private val VIDEO_ID_REGEX = Regex("""/(?:video|photo)/(\d{8,25})""", RegexOption.IGNORE_CASE)
+  private val YT_ID_REGEX = Regex("""(?:v=|/shorts/|youtu\.be/)([A-Za-z0-9_-]{11})""")
   private val GENERIC_URL_REGEX = Regex("""https?://\S+""", RegexOption.IGNORE_CASE)
 
   fun canonicalKeyFor(url: String, formatName: String = "MP4_HD"): String {
     val clean = normalizeUrl(url)
-    val videoId = VIDEO_ID_REGEX.find(clean)?.groupValues?.getOrNull(1)
-    val base = if (!videoId.isNullOrBlank()) "tt_$videoId" else clean.lowercase()
+    val ttId = VIDEO_ID_REGEX.find(clean)?.groupValues?.getOrNull(1)
+    val ytId = YT_ID_REGEX.find(url)?.groupValues?.getOrNull(1)
+    val base =
+      when {
+        !ttId.isNullOrBlank() -> "tt_$ttId"
+        !ytId.isNullOrBlank() -> "yt_$ytId"
+        else -> clean.lowercase()
+      }
     return "${base}__$formatName"
   }
 
   fun normalizeUrl(rawUrl: String): String {
-    return rawUrl
-      .trim()
-      .trimEnd('.', ',', ';', ')', ']', '"', '\'')
-      .substringBefore("?")
+    val trimmed = rawUrl.trim().trimEnd('.', ',', ';', ')', ']', '"', '\'')
+    return if (trimmed.contains("youtube.com/watch", ignoreCase = true)) {
+      val id = YT_ID_REGEX.find(trimmed)?.groupValues?.getOrNull(1)
+      if (!id.isNullOrBlank()) "https://www.youtube.com/watch?v=$id" else trimmed
+    } else {
+      trimmed.substringBefore("?")
+    }
   }
 
   fun parseFromText(rawText: String, formatName: String = "MP4_HD"): ParsedBulkUrls {
@@ -42,12 +55,18 @@ object BulkUrlParser {
       val trimmed = line.trim()
       if (trimmed.isEmpty()) continue
 
-      val matches = TIKTOK_URL_REGEX.findAll(trimmed).toList()
+      val matches = SUPPORTED_URL_REGEX.findAll(trimmed).toList()
       if (matches.isNotEmpty()) {
         for (match in matches) {
           totalTokens++
-          val clean = normalizeUrl(match.value)
-          val key = canonicalKeyFor(clean, formatName)
+          val rawVal = match.value.trimEnd('.', ',', ';', ')', ']', '"', '\'')
+          val clean =
+            if (rawVal.contains("youtube.com", ignoreCase = true) || rawVal.contains("youtu.be", ignoreCase = true)) {
+              normalizeUrl(rawVal)
+            } else {
+              normalizeUrl(rawVal)
+            }
+          val key = canonicalKeyFor(rawVal, formatName)
           if (seen.containsKey(key)) {
             duplicates++
           } else {
@@ -55,7 +74,6 @@ object BulkUrlParser {
           }
         }
       } else if (GENERIC_URL_REGEX.containsMatchIn(trimmed) || !trimmed.startsWith("#")) {
-        // Count non-comment non-empty invalid lines/URLs
         val parts = trimmed.split(Regex("""[\s,;]+""")).filter { it.isNotBlank() }
         totalTokens += parts.size.coerceAtLeast(1)
         invalid += parts.size.coerceAtLeast(1)
@@ -81,12 +99,13 @@ object BulkUrlParser {
         val trimmed = line.trim()
         if (trimmed.isEmpty()) return@forEach
 
-        val matches = TIKTOK_URL_REGEX.findAll(trimmed).toList()
+        val matches = SUPPORTED_URL_REGEX.findAll(trimmed).toList()
         if (matches.isNotEmpty()) {
           for (match in matches) {
             totalTokens++
-            val clean = normalizeUrl(match.value)
-            val key = canonicalKeyFor(clean, formatName)
+            val rawVal = match.value.trimEnd('.', ',', ';', ')', ']', '"', '\'')
+            val clean = normalizeUrl(rawVal)
+            val key = canonicalKeyFor(rawVal, formatName)
             if (seen.containsKey(key)) {
               duplicates++
             } else {

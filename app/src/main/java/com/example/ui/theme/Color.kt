@@ -2,27 +2,52 @@ package com.example.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-// Calm iOS Midnight Glass Palette
-val ObsidianBg = Color(0xFF090C14)
-val ObsidianSurface = Color(0xFF141824)
-val ObsidianSurfaceHigh = Color(0xFF1C2233)
+// SnapTube-Inspired Dark Navy / Black Glassmorphism + Red / Orange / Purple Gradient Accents
+val ObsidianBg = Color(0xFF060810)
+val DarkNavyBg = Color(0xFF0D1220)
+val ObsidianSurface = Color(0xFF13192B)
+val ObsidianSurfaceHigh = Color(0xFF1C243C)
 
-// iOS System Accents
-val PrismCyan = Color(0xFF5AC8FA) // iOS Ice Blue
-val PrismCoral = Color(0xFF0A84FF) // iOS System Blue
-val PrismViolet = Color(0xFF8E8EFF) // Soft Periwinkle Mist
+// Light Glassmorphism Surfaces
+val LightBg = Color(0xFFF3F5FB)
+val LightBgBottom = Color(0xFFE8ECF7)
+val LightSurface = Color(0xFFFFFFFF)
+val LightSurfaceHigh = Color(0xFFF7F9FE)
 
+// Brand Gradient Trio: Red -> Orange -> Purple
+val SnapRed = Color(0xFFFF2A54)
+val SnapOrange = Color(0xFFFF7A18)
+val SnapPurple = Color(0xFF8B5CF6)
+
+// Legacy aliases mapped cleanly to SnapTube-inspired accent tokens
+val PrismCyan = SnapOrange
+val PrismCoral = SnapRed
+val PrismViolet = SnapPurple
+
+// Glass Fills & Borders (Dark)
 val GlassFillTop = Color(0x1EFFFFFF)
-val GlassFillBottom = Color(0x0DFFFFFF)
+val GlassFillBottom = Color(0x0AFFFFFF)
 val GlassFillElevated = Color(0x28FFFFFF)
+val GlassBorderHighlight = Color(0x3DFFFFFF)
+val GlassBorderSubtle = Color(0x18FFFFFF)
 
-val GlassBorderHighlight = Color(0x42FFFFFF)
-val GlassBorderSubtle = Color(0x14FFFFFF)
+// Glass Fills & Borders (Light)
+val LightGlassFillTop = Color(0xCCFFFFFF)
+val LightGlassFillBottom = Color(0x99FFFFFF)
+val LightGlassFillElevated = Color(0xEAFFFFFF)
+val LightGlassBorderHighlight = Color(0xFFFFFFFF)
+val LightGlassBorderSubtle = Color(0x1F121828)
 
-val SuccessEmerald = Color(0xFF30D158) // iOS Green
-val WarningAmber = Color(0xFFFFD60A) // iOS Yellow
-val ErrorCrimson = Color(0xFFFF453A) // iOS Red
+// Semantic Status Colors
+val SuccessEmerald = Color(0xFF22C55E)
+val WarningAmber = Color(0xFFF59E0B)
+val ErrorCrimson = Color(0xFFEF4444)
 
+// Text Tokens
 val TextPrimary = Color(0xFFFFFFFF)
-val TextSecondary = Color(0xFFAAB3C5)
-val TextMuted = Color(0xFF707A8F)
+val TextSecondary = Color(0xFFB4BED4)
+val TextMuted = Color(0xFF717C96)
+
+val LightTextPrimary = Color(0xFF0E1320)
+val LightTextSecondary = Color(0xFF4B556B)
+val LightTextMuted = Color(0xFF7D879C)
