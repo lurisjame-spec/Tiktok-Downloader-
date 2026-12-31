@@ -78,7 +78,7 @@ fun HomeScreen(
   onClearSearch: () -> Unit,
   onSubmitTikTokLink: () -> Unit,
   onAnalyzeDirectUrl: (String) -> Unit,
-  onOpenPlatformInBrowser: (String) -> Unit,
+  onOpenTikTokExternal: (String) -> Unit,
   onOpenDeviceMediaPicker: () -> Unit,
   onPlaySavedItem: (DownloadRecordEntity) -> Unit,
   onOpenSettings: () -> Unit,
@@ -127,7 +127,7 @@ fun HomeScreen(
                 fontWeight = FontWeight.Bold,
               )
               Text(
-                text = "TikTok HD · No Watermark & Audio",
+                text = "TikTok · 4K · HD IMG",
                 style = MaterialTheme.typography.labelSmall,
                 color = if (tokens.isDark) tokens.accentPrimary else tokens.accentSecondary,
               )
@@ -162,8 +162,8 @@ fun HomeScreen(
               verticalAlignment = Alignment.CenterVertically,
               horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-              GlassBadge(text = "TikTok Only", accentColor = tokens.accentPrimary)
-              GlassBadge(text = "HD · MP3", accentColor = tokens.accentSecondary)
+              GlassBadge(text = "4K Auto", accentColor = tokens.accentPrimary)
+              GlassBadge(text = "HD IMG · MP3", accentColor = tokens.accentSecondary)
             }
 
             OutlinedTextField(
@@ -290,7 +290,7 @@ fun HomeScreen(
               label = "Open\nTikTok",
               icon = Icons.Rounded.MusicNote,
               tint = tokens.accentPrimary,
-              onClick = { onOpenPlatformInBrowser("https://www.tiktok.com") },
+              onClick = { onOpenTikTokExternal("https://www.tiktok.com") },
               modifier = Modifier.weight(1f).testTag("quick_open_tiktok"),
             )
             QuickActionTile(
@@ -304,7 +304,7 @@ fun HomeScreen(
               label = "TikTok\nLogin",
               icon = Icons.Rounded.AccountCircle,
               tint = tokens.accentTertiary,
-              onClick = { onOpenPlatformInBrowser("https://www.tiktok.com/login") },
+              onClick = { onOpenTikTokExternal("https://www.tiktok.com/login") },
               modifier = Modifier.weight(1f).testTag("quick_tiktok_login"),
             )
           }
@@ -336,13 +336,13 @@ fun HomeScreen(
               }
               Column(modifier = Modifier.weight(1f)) {
                 Text(
-                  text = "Open Storage Video & Audio",
+                  text = "Device Media",
                   style = MaterialTheme.typography.titleMedium,
                   color = tokens.textPrimary,
                   fontWeight = FontWeight.Bold,
                 )
                 Text(
-                  text = "Pick any video or audio file from your phone and play it inside YodaSave.",
+                  text = "Play local videos, images & audio",
                   style = MaterialTheme.typography.bodySmall,
                   color = tokens.textSecondary,
                 )
@@ -369,7 +369,7 @@ fun HomeScreen(
       if (recentDownloads.isNotEmpty()) {
         item {
           Text(
-            text = "Recent TikTok Saves",
+            text = "Recent",
             style = MaterialTheme.typography.titleLarge,
             color = tokens.textPrimary,
           )
@@ -382,14 +382,14 @@ fun HomeScreen(
           GlassCard(cornerRadius = 20.dp) {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
               Text(
-                text = "How to Save TikTok Videos",
+                text = "Quick Guide",
                 style = MaterialTheme.typography.titleMedium,
                 color = tokens.textPrimary,
                 fontWeight = FontWeight.Bold,
               )
-              GuideStepRow("1", "Copy any TikTok video link or tap Share → YodaSave.")
-              GuideStepRow("2", "Tap Paste TikTok Link above to load HD & MP3 options.")
-              GuideStepRow("3", "Save watermark-free HD video or play in Built-in Player.")
+              GuideStepRow("1", "Copy any TikTok video or photo link.")
+              GuideStepRow("2", "Tap Paste Link for 4K Auto & HD IMG.")
+              GuideStepRow("3", "Save & view in fullscreen player.")
             }
           }
         }
@@ -526,7 +526,7 @@ private fun RecentSavedCard(
       Spacer(modifier = Modifier.width(12.dp))
       Column(modifier = Modifier.weight(1f)) {
         Text(
-          text = record.title,
+          text = Formatters.cleanMediaTitle(record.title, "Saved Media"),
           style = MaterialTheme.typography.titleSmall,
           color = tokens.textPrimary,
           fontWeight = FontWeight.SemiBold,

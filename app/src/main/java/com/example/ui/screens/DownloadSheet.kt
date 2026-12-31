@@ -23,6 +23,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -32,7 +34,10 @@ import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
 import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Collections
 import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.HighQuality
+import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Public
@@ -90,13 +95,16 @@ import com.example.util.shareMediaUri
 @Composable
 fun DownloadSheetDialog(
   uiState: DownloaderUiState,
+  enhanced4kAuto: Boolean,
+  onToggleEnhanced4kAuto: (Boolean) -> Unit,
   onDismiss: () -> Unit,
   onRetryAnalyze: () -> Unit,
-  onOpenInBrowser: (String) -> Unit,
+  onOpenExternalUrl: (String) -> Unit,
   onToggleWatermarkFree: () -> Unit,
   onSelectFormat: (DownloadFormat) -> Unit,
   onTogglePreviewPlayer: (Boolean) -> Unit,
-  onStartDownload: () -> Unit,
+  onStartDownload: (String?) -> Unit,
+  onDownloadAllImages: () -> Unit,
   onAddToQueue: () -> Unit,
   onCancelDownload: () -> Unit,
   onRetryDownload: () -> Unit,
@@ -130,7 +138,7 @@ fun DownloadSheetDialog(
           horizontalArrangement = Arrangement.SpaceBetween,
         ) {
           Text(
-            text = "Download TikTok",
+            text = "Save Media",
             style = MaterialTheme.typography.titleLarge,
             color = tokens.textPrimary,
             fontWeight = FontWeight.Bold,
@@ -212,8 +220,8 @@ fun DownloadSheetDialog(
                   )
                   if (stage.sourceUrl.startsWith("http")) {
                     PrismPrimaryButton(
-                      text = "Open Browser",
-                      onClick = { onOpenInBrowser(stage.sourceUrl) },
+                      text = "Open TikTok",
+                      onClick = { onOpenExternalUrl(stage.sourceUrl) },
                       modifier = Modifier.weight(1.45f),
                       leadingIcon = {
                         Icon(
@@ -252,12 +260,15 @@ fun DownloadSheetDialog(
                 ReadyMediaSelection(
                   metadata = metadata,
                   preferWatermarkFree = uiState.preferWatermarkFree,
+                  enhanced4kAuto = enhanced4kAuto,
+                  onToggleEnhanced4kAuto = onToggleEnhanced4kAuto,
                   selectedFormat = uiState.selectedFormat,
                   isPreviewPlaying = uiState.isPreviewPlaying,
                   onToggleWatermarkFree = onToggleWatermarkFree,
                   onSelectFormat = onSelectFormat,
                   onTogglePreviewPlayer = onTogglePreviewPlayer,
                   onStartDownload = onStartDownload,
+                  onDownloadAllImages = onDownloadAllImages,
                   onAddToQueue = onAddToQueue,
                 )
               }
@@ -274,33 +285,51 @@ fun DownloadSheetDialog(
 private fun ReadyMediaSelection(
   metadata: TikTokMediaMetadata,
   preferWatermarkFree: Boolean,
+  enhanced4kAuto: Boolean,
+  onToggleEnhanced4kAuto: (Boolean) -> Unit,
   selectedFormat: DownloadFormat,
   isPreviewPlaying: Boolean,
   onToggleWatermarkFree: () -> Unit,
   onSelectFormat: (DownloadFormat) -> Unit,
   onTogglePreviewPlayer: (Boolean) -> Unit,
-  onStartDownload: () -> Unit,
+  onStartDownload: (String?) -> Unit,
+  onDownloadAllImages: () -> Unit,
   onAddToQueue: () -> Unit,
 ) {
   val tokens = YodaTheme.glass
   val allOptions = metadata.resolvedStreamOptions(preferWatermarkFree)
-  val videoOptions = allOptions.filter { !it.format.isAudio }
+  val videoOptions = allOptions.filter { !it.format.isAudio && !it.format.isImage }
+  val imageOptions = allOptions.filter { it.format.isImage }
   val audioOptions = allOptions.filter { it.format.isAudio }
 
-  var audioTabSelected by remember(selectedFormat) { mutableStateOf(selectedFormat.isAudio) }
+  var mediaTab by remember(metadata.videoId, selectedFormat) {
+    mutableStateOf(
+      when {
+        selectedFormat.isImage || (metadata.isPhotoPost && videoOptions.isEmpty()) -> 1
+        selectedFormat.isAudio -> 2
+        else -> 0
+      }
+    )
+  }
+
+  val photoList = remember(metadata.imageUrls, metadata.primaryHdImageUrl) {
+    metadata.imageUrls.ifEmpty { listOfNotNull(metadata.primaryHdImageUrl) }
+  }
+  val pagerState = rememberPagerState(pageCount = { photoList.size.coerceAtLeast(1) })
+  val currentImageUrl = photoList.getOrNull(pagerState.currentPage) ?: metadata.primaryHdImageUrl
 
   Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-    // Large Thumbnail / Inline Preview Player
+    // Large Thumbnail / Swipeable HD Image Carousel / Inline Preview Player
     Box(
       modifier =
         Modifier.fillMaxWidth()
-          .aspectRatio(16f / 9f)
+          .aspectRatio(if (metadata.isPhotoPost) 4f / 5f else 16f / 9f)
           .clip(RoundedCornerShape(18.dp))
           .background(tokens.bgTop),
       contentAlignment = Alignment.Center,
     ) {
       val streamUrl = metadata.previewStreamUrl
-      if (isPreviewPlaying && !streamUrl.isNullOrBlank()) {
+      if (isPreviewPlaying && !streamUrl.isNullOrBlank() && !metadata.isPhotoPost) {
         Media3PreviewPlayer(
           mediaUrl = streamUrl,
           userAgent = metadata.userAgentFor(streamUrl),
@@ -308,6 +337,27 @@ private fun ReadyMediaSelection(
           onCancel = { onTogglePreviewPlayer(false) },
           modifier = Modifier.fillMaxSize(),
         )
+      } else if (mediaTab == 1 && photoList.isNotEmpty()) {
+        HorizontalPager(state = pagerState, modifier = Modifier.fillMaxSize()) { page ->
+          AsyncImage(
+            model = photoList[page],
+            contentDescription = metadata.title,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxSize(),
+          )
+        }
+        GlassBadge(
+          text = if (enhanced4kAuto) "4K Auto IMG" else "HD Original",
+          accentColor = tokens.accentPrimary,
+          modifier = Modifier.align(Alignment.TopStart).padding(10.dp),
+        )
+        if (photoList.size > 1) {
+          GlassBadge(
+            text = "${pagerState.currentPage + 1}/${photoList.size}",
+            accentColor = Color.White,
+            modifier = Modifier.align(Alignment.TopEnd).padding(10.dp),
+          )
+        }
       } else {
         AsyncImage(
           model = metadata.coverUrl,
@@ -324,7 +374,7 @@ private fun ReadyMediaSelection(
                 )
               )
         )
-        if (!streamUrl.isNullOrBlank()) {
+        if (!streamUrl.isNullOrBlank() && !metadata.isPhotoPost) {
           Box(
             modifier =
               Modifier.size(56.dp)
@@ -343,11 +393,11 @@ private fun ReadyMediaSelection(
           }
         }
         GlassBadge(
-          text = "TikTok",
+          text = metadata.originalResolutionLabel.ifBlank { "TikTok" },
           accentColor = tokens.accentPrimary,
           modifier = Modifier.align(Alignment.TopStart).padding(10.dp),
         )
-        if (metadata.durationSeconds > 0) {
+        if (metadata.durationSeconds > 0 && !metadata.isPhotoPost) {
           GlassBadge(
             text = Formatters.formatDuration(metadata.durationSeconds),
             accentColor = Color.White,
@@ -357,81 +407,106 @@ private fun ReadyMediaSelection(
       }
     }
 
-    // Video Title & File Info
-    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+    // Clean short title & info
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
       Text(
-        text = metadata.title,
+        text = Formatters.cleanMediaTitle(metadata.title, "TikTok Media"),
         style = MaterialTheme.typography.titleMedium,
         color = tokens.textPrimary,
-        maxLines = 2,
+        fontWeight = FontWeight.SemiBold,
+        maxLines = 1,
         overflow = TextOverflow.Ellipsis,
       )
       val estSize = metadata.estimatedSizeFor(selectedFormat)
       val sizeInfo = if (estSize > 0L) " · ${Formatters.formatBytes(estSize)}" else ""
       Text(
-        text = "${metadata.authorName} · ${selectedFormat.label}$sizeInfo",
-        style = MaterialTheme.typography.bodyMedium,
+        text = "${metadata.authorName} · ${selectedFormat.shortTag}$sizeInfo",
+        style = MaterialTheme.typography.bodySmall,
         color = tokens.textSecondary,
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
       )
     }
 
-    // TikTok No-Watermark Toggle when relevant
-    if (metadata.platform == MediaPlatform.TIKTOK && !audioTabSelected) {
-      Row(
-        modifier =
-          Modifier.fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .background(tokens.glassTop)
-            .clickable { onToggleWatermarkFree() }
-            .padding(horizontal = 14.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
-      ) {
-        Text(
-          text = "Watermark-Free HD",
-          style = MaterialTheme.typography.bodyLarge,
-          color = tokens.textPrimary,
-        )
-        Switch(
-          checked = preferWatermarkFree,
-          onCheckedChange = { onToggleWatermarkFree() },
-          colors =
-            SwitchDefaults.colors(
-              checkedThumbColor = Color.White,
-              checkedTrackColor = tokens.accentPrimary,
-            ),
+    // Enhanced 4K Auto Mode + Watermark-free quick toggles
+    Row(
+      modifier = Modifier.fillMaxWidth(),
+      horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+      GlassActionChip(
+        text = if (enhanced4kAuto) "4K Auto ON" else "4K Auto OFF",
+        selected = enhanced4kAuto,
+        accentColor = tokens.accentPrimary,
+        onClick = { onToggleEnhanced4kAuto(!enhanced4kAuto) },
+        modifier = Modifier.weight(1f).testTag("sheet_4k_auto_toggle"),
+        leadingIcon = {
+          Icon(
+            imageVector = Icons.Rounded.HighQuality,
+            contentDescription = null,
+            tint = if (enhanced4kAuto) tokens.accentPrimary else tokens.textSecondary,
+            modifier = Modifier.size(16.dp),
+          )
+        },
+      )
+      if (metadata.platform == MediaPlatform.TIKTOK && mediaTab == 0 && !metadata.isPhotoPost) {
+        GlassActionChip(
+          text = if (preferWatermarkFree) "No WM" else "With WM",
+          selected = preferWatermarkFree,
+          accentColor = tokens.accentSecondary,
+          onClick = onToggleWatermarkFree,
+          modifier = Modifier.weight(1f).testTag("sheet_wm_toggle"),
         )
       }
     }
 
-    // Audio / Video Switch Tabs
-    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    // Media Type Tabs: Video | Image | Audio
+    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+      if (videoOptions.isNotEmpty()) {
+        GlassActionChip(
+          text = "Video",
+          selected = mediaTab == 0,
+          accentColor = tokens.accentPrimary,
+          onClick = {
+            mediaTab = 0
+            videoOptions.firstOrNull()?.let { onSelectFormat(it.format) }
+          },
+          modifier = Modifier.weight(1f).testTag("tab_video_formats"),
+          leadingIcon = {
+            Icon(
+              imageVector = Icons.Rounded.Videocam,
+              contentDescription = null,
+              tint = if (mediaTab == 0) tokens.accentPrimary else tokens.textSecondary,
+              modifier = Modifier.size(16.dp),
+            )
+          },
+        )
+      }
+      if (imageOptions.isNotEmpty() || photoList.isNotEmpty()) {
+        GlassActionChip(
+          text = if (photoList.size > 1) "Image (${photoList.size})" else "Image",
+          selected = mediaTab == 1,
+          accentColor = tokens.accentTertiary,
+          onClick = {
+            mediaTab = 1
+            onSelectFormat(DownloadFormat.IMAGE_HD_ORIGINAL)
+          },
+          modifier = Modifier.weight(1f).testTag("tab_image_formats"),
+          leadingIcon = {
+            Icon(
+              imageVector = Icons.Rounded.Image,
+              contentDescription = null,
+              tint = if (mediaTab == 1) tokens.accentTertiary else tokens.textSecondary,
+              modifier = Modifier.size(16.dp),
+            )
+          },
+        )
+      }
       GlassActionChip(
-        text = "Video (MP4)",
-        selected = !audioTabSelected,
-        accentColor = tokens.accentPrimary,
-        onClick = {
-          audioTabSelected = false
-          videoOptions.firstOrNull()?.let { onSelectFormat(it.format) }
-        },
-        modifier = Modifier.weight(1f).testTag("tab_video_formats"),
-        leadingIcon = {
-          Icon(
-            imageVector = Icons.Rounded.Videocam,
-            contentDescription = null,
-            tint = if (!audioTabSelected) tokens.accentPrimary else tokens.textSecondary,
-            modifier = Modifier.size(18.dp),
-          )
-        },
-      )
-      GlassActionChip(
-        text = "Audio (MP3/M4A)",
-        selected = audioTabSelected,
+        text = "Audio",
+        selected = mediaTab == 2,
         accentColor = tokens.accentSecondary,
         onClick = {
-          audioTabSelected = true
+          mediaTab = 2
           audioOptions.firstOrNull()?.let { onSelectFormat(it.format) }
         },
         modifier = Modifier.weight(1f).testTag("tab_audio_formats"),
@@ -439,122 +514,180 @@ private fun ReadyMediaSelection(
           Icon(
             imageVector = Icons.Rounded.MusicNote,
             contentDescription = null,
-            tint = if (audioTabSelected) tokens.accentSecondary else tokens.textSecondary,
-            modifier = Modifier.size(18.dp),
+            tint = if (mediaTab == 2) tokens.accentSecondary else tokens.textSecondary,
+            modifier = Modifier.size(16.dp),
           )
         },
       )
     }
 
-    // Resolution / Quality Selection Chips (360p, 480p, 720p, 1080p, 2K, 4K or Audio)
-    if (!audioTabSelected) {
-      val displayTiers =
-        listOf(
-          DownloadFormat.MP4_SD,
-          DownloadFormat.MP4_480P,
-          DownloadFormat.MP4_HD,
-          DownloadFormat.MP4_1080P,
-          DownloadFormat.MP4_2K,
-          DownloadFormat.MP4_4K,
-        )
-      val extraWatermark = videoOptions.filter { it.format == DownloadFormat.MP4_WATERMARK }
-
-      FlowRow(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-      ) {
-        displayTiers.forEach { tier ->
-          val matched = videoOptions.firstOrNull { it.format == tier }
-          val isAvailable = matched != null
-          val sizeLabel =
-            if (matched != null && matched.sizeBytes > 0L)
-              "${tier.shortTag} · ${Formatters.formatBytes(matched.sizeBytes)}"
-            else tier.shortTag
-
-          ResolutionOptionPill(
-            label = sizeLabel,
-            available = isAvailable,
-            selected = selectedFormat == tier,
-            onClick = { if (isAvailable) onSelectFormat(tier) },
+    // Format Option Chips
+    when (mediaTab) {
+      0 -> {
+        val displayTiers =
+          listOf(
+            DownloadFormat.MP4_SD,
+            DownloadFormat.MP4_480P,
+            DownloadFormat.MP4_HD,
+            DownloadFormat.MP4_1080P,
+            DownloadFormat.MP4_2K,
+            DownloadFormat.MP4_4K,
           )
-        }
-        extraWatermark.forEach { wmOpt ->
-          val label =
-            if (wmOpt.sizeBytes > 0L) "${wmOpt.format.shortTag} · ${Formatters.formatBytes(wmOpt.sizeBytes)}"
-            else wmOpt.format.shortTag
-          ResolutionOptionPill(
-            label = label,
-            available = true,
-            selected = selectedFormat == wmOpt.format,
-            onClick = { onSelectFormat(wmOpt.format) },
-          )
-        }
-      }
-    } else {
-      if (audioOptions.isEmpty()) {
-        Text(
-          text = "Direct audio-only track not reported for this link; select Video tab.",
-          style = MaterialTheme.typography.bodyMedium,
-          color = tokens.textMuted,
-        )
-      } else {
+        val extraWatermark = videoOptions.filter { it.format == DownloadFormat.MP4_WATERMARK }
         FlowRow(
           modifier = Modifier.fillMaxWidth(),
           horizontalArrangement = Arrangement.spacedBy(8.dp),
           verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-          audioOptions.forEach { opt ->
-            val label =
-              if (opt.sizeBytes > 0L) "${opt.format.shortTag} · ${Formatters.formatBytes(opt.sizeBytes)}"
-              else opt.format.shortTag
+          displayTiers.forEach { tier ->
+            val matched = videoOptions.firstOrNull { it.format == tier }
+            val isAvailable = matched != null
+            val sizeLabel =
+              if (matched != null && matched.sizeBytes > 0L)
+                "${tier.shortTag} · ${Formatters.formatBytes(matched.sizeBytes)}"
+              else tier.shortTag
             ResolutionOptionPill(
-              label = label,
-              available = true,
-              selected = selectedFormat == opt.format,
-              onClick = { onSelectFormat(opt.format) },
+              label = sizeLabel,
+              available = isAvailable,
+              selected = selectedFormat == tier,
+              onClick = { if (isAvailable) onSelectFormat(tier) },
             )
+          }
+          extraWatermark.forEach { wmOpt ->
+            ResolutionOptionPill(
+              label = wmOpt.format.shortTag,
+              available = true,
+              selected = selectedFormat == wmOpt.format,
+              onClick = { onSelectFormat(wmOpt.format) },
+            )
+          }
+        }
+      }
+      1 -> {
+        FlowRow(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.spacedBy(8.dp),
+          verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+          ResolutionOptionPill(
+            label = if (enhanced4kAuto) "4K Auto IMG" else "HD Original",
+            available = currentImageUrl != null,
+            selected = selectedFormat == DownloadFormat.IMAGE_HD_ORIGINAL,
+            onClick = { onSelectFormat(DownloadFormat.IMAGE_HD_ORIGINAL) },
+          )
+        }
+      }
+      else -> {
+        if (audioOptions.isEmpty()) {
+          Text(
+            text = "Audio track unavailable for this link.",
+            style = MaterialTheme.typography.bodySmall,
+            color = tokens.textMuted,
+          )
+        } else {
+          FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+          ) {
+            audioOptions.forEach { opt ->
+              val label =
+                if (opt.sizeBytes > 0L) "${opt.format.shortTag} · ${Formatters.formatBytes(opt.sizeBytes)}"
+                else opt.format.shortTag
+              ResolutionOptionPill(
+                label = label,
+                available = true,
+                selected = selectedFormat == opt.format,
+                onClick = { onSelectFormat(opt.format) },
+              )
+            }
           }
         }
       }
     }
 
-    // Large Animated Download Button + Add to Background Queue
-    Row(
-      modifier = Modifier.fillMaxWidth(),
-      horizontalArrangement = Arrangement.spacedBy(10.dp),
-      verticalAlignment = Alignment.CenterVertically,
-    ) {
-      PrismPrimaryButton(
-        text = "Download ${selectedFormat.shortTag}",
-        onClick = onStartDownload,
-        pulse = true,
-        enabled = metadata.urlFor(selectedFormat) != null,
-        modifier = Modifier.weight(1f).testTag("sheet_download_button"),
-        leadingIcon = {
-          Icon(
-            imageVector = Icons.Rounded.ArrowDownward,
-            contentDescription = null,
-            tint = Color.White,
-            modifier = Modifier.size(18.dp),
-          )
-        },
-      )
+    // Download CTA Row
+    if (mediaTab == 1 && photoList.size > 1) {
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+      ) {
+        GlassActionChip(
+          text = "Save #${pagerState.currentPage + 1}",
+          onClick = { onStartDownload(currentImageUrl) },
+          accentColor = tokens.accentPrimary,
+          modifier = Modifier.weight(1f).testTag("sheet_download_single_image"),
+          leadingIcon = {
+            Icon(
+              imageVector = Icons.Rounded.Image,
+              contentDescription = null,
+              tint = tokens.accentPrimary,
+              modifier = Modifier.size(16.dp),
+            )
+          },
+        )
+        PrismPrimaryButton(
+          text = "Save All (${photoList.size})",
+          onClick = onDownloadAllImages,
+          pulse = true,
+          modifier = Modifier.weight(1.3f).testTag("sheet_download_all_images"),
+          leadingIcon = {
+            Icon(
+              imageVector = Icons.Rounded.Collections,
+              contentDescription = null,
+              tint = Color.White,
+              modifier = Modifier.size(18.dp),
+            )
+          },
+        )
+      }
+    } else {
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        val downloadLabel =
+          if (mediaTab == 1) {
+            if (enhanced4kAuto) "Save 4K IMG" else "Save HD IMG"
+          } else {
+            "Save ${selectedFormat.shortTag}"
+          }
+        PrismPrimaryButton(
+          text = downloadLabel,
+          onClick = { onStartDownload(if (mediaTab == 1) currentImageUrl else null) },
+          pulse = true,
+          enabled =
+            if (mediaTab == 1) !currentImageUrl.isNullOrBlank()
+            else metadata.urlFor(selectedFormat) != null,
+          modifier = Modifier.weight(1f).testTag("sheet_download_button"),
+          leadingIcon = {
+            Icon(
+              imageVector = Icons.Rounded.ArrowDownward,
+              contentDescription = null,
+              tint = Color.White,
+              modifier = Modifier.size(18.dp),
+            )
+          },
+        )
 
-      GlassActionChip(
-        text = "Queue",
-        onClick = onAddToQueue,
-        accentColor = tokens.accentSecondary,
-        modifier = Modifier.testTag("sheet_queue_button"),
-        leadingIcon = {
-          Icon(
-            imageVector = Icons.AutoMirrored.Rounded.PlaylistAdd,
-            contentDescription = "Add to download queue",
-            tint = tokens.accentSecondary,
-            modifier = Modifier.size(18.dp),
+        if (!selectedFormat.isImage) {
+          GlassActionChip(
+            text = "Queue",
+            onClick = onAddToQueue,
+            accentColor = tokens.accentSecondary,
+            modifier = Modifier.testTag("sheet_queue_button"),
+            leadingIcon = {
+              Icon(
+                imageVector = Icons.AutoMirrored.Rounded.PlaylistAdd,
+                contentDescription = "Add to download queue",
+                tint = tokens.accentSecondary,
+                modifier = Modifier.size(18.dp),
+              )
+            },
           )
-        },
-      )
+        }
+      }
     }
   }
 }
@@ -690,12 +823,17 @@ private fun ActiveDownloadSection(
       }
       is DownloadStreamState.Completed -> {
         PrismPrimaryButton(
-          text = if (downloadState.format.isAudio) "Play in Built-in Player" else "Open in Built-in Player",
+          text = if (downloadState.format.isImage) "View HD" else "Play Now",
           onClick = { onPlayBuiltIn(downloadState.mediaUri, downloadState.format) },
           modifier = Modifier.fillMaxWidth().testTag("sheet_play_builtin_button"),
           leadingIcon = {
             Icon(
-              imageVector = if (downloadState.format.isAudio) Icons.Rounded.MusicNote else Icons.Rounded.PlayArrow,
+              imageVector =
+                when {
+                  downloadState.format.isImage -> Icons.Rounded.Image
+                  downloadState.format.isAudio -> Icons.Rounded.MusicNote
+                  else -> Icons.Rounded.PlayArrow
+                },
               contentDescription = null,
               tint = Color.White,
               modifier = Modifier.size(18.dp),

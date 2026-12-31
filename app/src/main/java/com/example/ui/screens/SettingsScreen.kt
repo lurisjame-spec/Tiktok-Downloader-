@@ -54,9 +54,11 @@ import androidx.compose.ui.unit.dp
 import com.example.BuildConfig
 import com.example.R
 import com.example.data.settings.AppThemeStyle
+import com.example.data.settings.CustomThemePalette
 import com.example.data.settings.DefaultResolution
 import com.example.data.settings.DownloadLocation
 import com.example.data.settings.UserAppSettings
+import com.example.ui.components.CustomColorPickerStudio
 import com.example.ui.components.GlassActionChip
 import com.example.ui.components.GlassBadge
 import com.example.ui.components.GlassCard
@@ -68,6 +70,8 @@ fun SettingsScreen(
   settings: UserAppSettings,
   totalSavedCount: Int,
   onSelectThemeStyle: (AppThemeStyle) -> Unit,
+  onUpdateCustomPalette: (CustomThemePalette) -> Unit,
+  onToggleEnhanced4kAuto: (Boolean) -> Unit,
   onSelectDownloadLocation: (DownloadLocation) -> Unit,
   onSelectDefaultResolution: (DefaultResolution) -> Unit,
   onToggleWifiOnly: (Boolean) -> Unit,
@@ -95,7 +99,7 @@ fun SettingsScreen(
         fontWeight = FontWeight.Bold,
       )
 
-      // 5 Selectable UI Themes Card
+      // 6 Selectable UI Themes + Full Color Custom Studio
       GlassCard(elevated = true, cornerRadius = 24.dp, contentPadding = PaddingValues(16.dp)) {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
           Row(
@@ -115,8 +119,8 @@ fun SettingsScreen(
                 fontWeight = FontWeight.Bold,
               )
               Text(
-                text = "Choose from 5 glass themes",
-                style = MaterialTheme.typography.bodyMedium,
+                text = "5 presets + custom full color",
+                style = MaterialTheme.typography.bodySmall,
                 color = tokens.textSecondary,
               )
             }
@@ -125,7 +129,7 @@ fun SettingsScreen(
           Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             AppThemeStyle.entries.forEach { style ->
               val selected = settings.themeStyle == style
-              val swatches = previewSwatchColors(style)
+              val swatches = previewSwatchColors(style, settings.customPalette)
               ThemeStyleOptionRow(
                 style = style,
                 swatches = swatches,
@@ -134,43 +138,44 @@ fun SettingsScreen(
               )
             }
           }
+
+          if (settings.themeStyle == AppThemeStyle.CUSTOM) {
+            CustomColorPickerStudio(
+              palette = settings.customPalette,
+              onPaletteChanged = onUpdateCustomPalette,
+            )
+          }
         }
       }
 
-      // Network & Notifications Toggles
-      GlassCard(cornerRadius = 24.dp, contentPadding = PaddingValues(14.dp)) {
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-          Text(
-            text = "General",
-            style = MaterialTheme.typography.titleMedium,
-            color = tokens.accentPrimary,
-          )
-
-          SettingsToggleRow(
-            icon = Icons.Rounded.Wifi,
-            iconTint = tokens.accentPrimary,
-            title = "Wi-Fi Only Downloads",
-            subtitle = "Pause automatic downloads on mobile data",
-            checked = settings.wifiOnly,
-            onCheckedChange = onToggleWifiOnly,
-            testTag = "setting_wifi_switch",
-          )
-
-          SettingsToggleRow(
-            icon = Icons.Rounded.Notifications,
-            iconTint = tokens.accentSecondary,
-            title = "Download Notifications",
-            subtitle = "Show background progress in status bar",
-            checked = settings.notificationsEnabled,
-            onCheckedChange = onToggleNotifications,
-            testTag = "setting_notifications_switch",
-          )
-        }
-      }
-
-      // Download Location & Default Resolution
+      // 4K Auto & Quality
       GlassCard(cornerRadius = 24.dp, contentPadding = PaddingValues(16.dp)) {
         Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+          SettingsToggleRow(
+            icon = Icons.Rounded.HighQuality,
+            iconTint = tokens.accentSecondary,
+            title = "4K Auto Enhance",
+            subtitle = "Best HD video & 4K auto images",
+            checked = settings.enhanced4kAutoMode,
+            onCheckedChange = onToggleEnhanced4kAuto,
+            testTag = "setting_4k_auto_switch",
+          )
+
+          Row(
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+          ) {
+            DefaultResolution.entries.forEach { res ->
+              GlassActionChip(
+                text = res.shortTag,
+                selected = settings.defaultResolution == res,
+                accentColor = tokens.accentSecondary,
+                onClick = { onSelectDefaultResolution(res) },
+                modifier = Modifier.testTag("setting_res_${res.name}"),
+              )
+            }
+          }
+
           Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -182,13 +187,13 @@ fun SettingsScreen(
             )
             Column {
               Text(
-                text = "Download Location",
+                text = "Storage",
                 style = MaterialTheme.typography.titleMedium,
                 color = tokens.textPrimary,
               )
               Text(
                 text = settings.downloadLocation.folderSummary,
-                style = MaterialTheme.typography.bodyMedium,
+                style = MaterialTheme.typography.bodySmall,
                 color = tokens.textSecondary,
               )
             }
@@ -208,44 +213,37 @@ fun SettingsScreen(
               )
             }
           }
+        }
+      }
 
-          Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-          ) {
-            Icon(
-              imageVector = Icons.Rounded.HighQuality,
-              contentDescription = null,
-              tint = tokens.accentSecondary,
-            )
-            Column {
-              Text(
-                text = "Default TikTok Quality",
-                style = MaterialTheme.typography.titleMedium,
-                color = tokens.textPrimary,
-              )
-              Text(
-                text = settings.defaultResolution.label,
-                style = MaterialTheme.typography.bodyMedium,
-                color = tokens.textSecondary,
-              )
-            }
-          }
+      // General Toggles
+      GlassCard(cornerRadius = 24.dp, contentPadding = PaddingValues(14.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+          Text(
+            text = "General",
+            style = MaterialTheme.typography.titleMedium,
+            color = tokens.accentPrimary,
+          )
 
-          Row(
-            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-          ) {
-            DefaultResolution.entries.forEach { res ->
-              GlassActionChip(
-                text = res.shortTag,
-                selected = settings.defaultResolution == res,
-                accentColor = tokens.accentSecondary,
-                onClick = { onSelectDefaultResolution(res) },
-                modifier = Modifier.testTag("setting_res_${res.name}"),
-              )
-            }
-          }
+          SettingsToggleRow(
+            icon = Icons.Rounded.Wifi,
+            iconTint = tokens.accentPrimary,
+            title = "Wi-Fi Only",
+            subtitle = "Save mobile data",
+            checked = settings.wifiOnly,
+            onCheckedChange = onToggleWifiOnly,
+            testTag = "setting_wifi_switch",
+          )
+
+          SettingsToggleRow(
+            icon = Icons.Rounded.Notifications,
+            iconTint = tokens.accentSecondary,
+            title = "Notifications",
+            subtitle = "Show download status",
+            checked = settings.notificationsEnabled,
+            onCheckedChange = onToggleNotifications,
+            testTag = "setting_notifications_switch",
+          )
         }
       }
 

@@ -14,6 +14,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.example.data.settings.AppThemeStyle
+import com.example.data.settings.CustomThemePalette
 
 data class YodaGlassTokens(
   val isDark: Boolean,
@@ -230,22 +231,102 @@ val ArcticFrostGlassTokens =
     dialogSurface = Color.White,
   )
 
-fun glassTokensFor(style: AppThemeStyle): YodaGlassTokens =
+fun customGlassTokens(palette: CustomThemePalette): YodaGlassTokens {
+  val primary = Color(palette.primaryArgb)
+  val secondary = Color(palette.secondaryArgb)
+  val baseBg = Color(palette.backgroundArgb)
+  val isDark = palette.isDark
+
+  fun shiftColor(color: Color, factor: Float): Color {
+    val hsv = FloatArray(3)
+    android.graphics.Color.colorToHSV(color.toArgb(), hsv)
+    hsv[2] = (hsv[2] * factor).coerceIn(0f, 1f)
+    return Color(android.graphics.Color.HSVToColor(hsv))
+  }
+
+  fun mixColors(a: Color, b: Color, t: Float): Color {
+    val clamped = t.coerceIn(0f, 1f)
+    return Color(
+      red = a.red + (b.red - a.red) * clamped,
+      green = a.green + (b.green - a.green) * clamped,
+      blue = a.blue + (b.blue - a.blue) * clamped,
+      alpha = 1f,
+    )
+  }
+
+  val tertiary = mixColors(primary, secondary, 0.5f)
+  val bgTop = if (isDark) mixColors(baseBg, primary, 0.14f) else mixColors(baseBg, Color.White, 0.45f)
+  val bgMid = if (isDark) shiftColor(baseBg, 0.92f) else mixColors(baseBg, primary, 0.08f)
+  val bgBottom = if (isDark) shiftColor(baseBg, 0.48f) else mixColors(baseBg, secondary, 0.14f)
+
+  val textPrimary = if (isDark) Color(0xFFF6F9FF) else Color(0xFF0A1B30)
+  val textSecondary = if (isDark) Color(0xFFC9D5E8) else Color(0xFF2B4362)
+  val textMuted = if (isDark) Color(0xFF8C9BB5) else Color(0xFF5A718F)
+
+  return YodaGlassTokens(
+    isDark = isDark,
+    bgTop = bgTop,
+    bgBottom = bgBottom,
+    backdropTop = bgTop,
+    backdropMid = bgMid,
+    backdropBottom = bgBottom,
+    backdropOrbA = primary,
+    backdropOrbB = secondary,
+    glassTop = if (isDark) Color.White.copy(alpha = 0.20f) else Color.White.copy(alpha = 0.86f),
+    glassBottom = if (isDark) baseBg.copy(alpha = 0.34f) else mixColors(Color.White, primary, 0.08f).copy(alpha = 0.65f),
+    glassElevated = if (isDark) Color.White.copy(alpha = 0.26f) else Color.White.copy(alpha = 0.94f),
+    sheenTop = if (isDark) Color.White.copy(alpha = 0.18f) else Color.White.copy(alpha = 0.66f),
+    sheenMid = if (isDark) Color.White.copy(alpha = 0.05f) else Color.White.copy(alpha = 0.18f),
+    modalTop = if (isDark) mixColors(baseBg, Color.Black, 0.22f).copy(alpha = 0.97f) else Color.White.copy(alpha = 0.98f),
+    modalBottom = if (isDark) shiftColor(baseBg, 0.38f).copy(alpha = 0.98f) else bgMid.copy(alpha = 0.97f),
+    borderHighlight = primary.copy(alpha = if (isDark) 0.72f else 0.92f),
+    borderOuter = if (isDark) Color.Black.copy(alpha = 0.45f) else textSecondary.copy(alpha = 0.22f),
+    borderSubtle = secondary.copy(alpha = if (isDark) 0.36f else 0.28f),
+    dockBackgroundTop = if (isDark) mixColors(baseBg, primary, 0.12f).copy(alpha = 0.90f) else Color.White.copy(alpha = 0.94f),
+    dockBackgroundBottom = if (isDark) shiftColor(baseBg, 0.42f).copy(alpha = 0.95f) else bgMid.copy(alpha = 0.88f),
+    textPrimary = textPrimary,
+    textSecondary = textSecondary,
+    textMuted = textMuted,
+    trackColor = if (isDark) Color.White.copy(alpha = 0.22f) else primary.copy(alpha = 0.18f),
+    accentPrimary = primary,
+    accentSecondary = secondary,
+    accentTertiary = tertiary,
+    brandTop = primary,
+    brandMid = tertiary,
+    brandBottom = secondary,
+    dialogSurface = if (isDark) shiftColor(baseBg, 0.78f) else Color.White,
+  )
+}
+
+fun glassTokensFor(
+  style: AppThemeStyle,
+  customPalette: CustomThemePalette = CustomThemePalette(),
+): YodaGlassTokens =
   when (style) {
     AppThemeStyle.CYBERPUNK_NEON -> CyberpunkGlassTokens
     AppThemeStyle.AERO_SAPPHIRE -> AeroSapphireGlassTokens
     AppThemeStyle.EMERALD_MATRIX -> EmeraldMatrixGlassTokens
     AppThemeStyle.SUNSET_AMBER -> SunsetAmberGlassTokens
     AppThemeStyle.ARCTIC_FROST -> ArcticFrostGlassTokens
+    AppThemeStyle.CUSTOM -> customGlassTokens(customPalette)
   }
 
-fun previewSwatchColors(style: AppThemeStyle): List<Color> =
+fun previewSwatchColors(
+  style: AppThemeStyle,
+  customPalette: CustomThemePalette = CustomThemePalette(),
+): List<Color> =
   when (style) {
     AppThemeStyle.CYBERPUNK_NEON -> listOf(CyberBgMid, CyberCyan, CyberMagenta)
     AppThemeStyle.AERO_SAPPHIRE -> listOf(DarkNavyBg, AeroSapphire, AeroAqua)
     AppThemeStyle.EMERALD_MATRIX -> listOf(EmeraldBgMid, EmeraldCore, EmeraldMint)
     AppThemeStyle.SUNSET_AMBER -> listOf(SunsetBgMid, SunsetOrange, SunsetGold)
     AppThemeStyle.ARCTIC_FROST -> listOf(Color(0xFFEAF5FF), Color(0xFF38BDF8), AeroSapphire)
+    AppThemeStyle.CUSTOM ->
+      listOf(
+        Color(customPalette.backgroundArgb),
+        Color(customPalette.primaryArgb),
+        Color(customPalette.secondaryArgb),
+      )
   }
 
 val LocalGlassTokens = staticCompositionLocalOf { CyberpunkGlassTokens }
@@ -256,8 +337,8 @@ val BrandGradientBrush: Brush
 val BrandAccentHorizontalBrush: Brush
   get() = Brush.horizontalGradient(listOf(CyberMagenta, CyberViolet, CyberCyan))
 
-private fun colorSchemeFor(style: AppThemeStyle, tokens: YodaGlassTokens): ColorScheme {
-  return if (style.isDark) {
+private fun colorSchemeFor(tokens: YodaGlassTokens): ColorScheme {
+  return if (tokens.isDark) {
     darkColorScheme(
       primary = tokens.accentPrimary,
       onPrimary = Color.White,
@@ -319,10 +400,11 @@ object YodaTheme {
 @Composable
 fun YodaSaveTheme(
   themeStyle: AppThemeStyle = AppThemeStyle.CYBERPUNK_NEON,
+  customPalette: CustomThemePalette = CustomThemePalette(),
   content: @Composable () -> Unit,
 ) {
-  val tokens = glassTokensFor(themeStyle)
-  val colorScheme = colorSchemeFor(themeStyle, tokens)
+  val tokens = glassTokensFor(themeStyle, customPalette)
+  val colorScheme = colorSchemeFor(tokens)
 
   CompositionLocalProvider(LocalGlassTokens provides tokens) {
     MaterialTheme(
@@ -333,3 +415,11 @@ fun YodaSaveTheme(
     )
   }
 }
+
+private fun Color.toArgb(): Int =
+  android.graphics.Color.argb(
+    (alpha * 255f + 0.5f).toInt().coerceIn(0, 255),
+    (red * 255f + 0.5f).toInt().coerceIn(0, 255),
+    (green * 255f + 0.5f).toInt().coerceIn(0, 255),
+    (blue * 255f + 0.5f).toInt().coerceIn(0, 255),
+  )

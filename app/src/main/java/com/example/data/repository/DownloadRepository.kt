@@ -109,6 +109,7 @@ class DownloadRepository(
     maxThreads: Int = 4,
     streamUrlOverride: String? = null,
     downloadLocation: DownloadLocation = DownloadLocation.MOVIES_MUSIC,
+    enhance4kAuto: Boolean = false,
   ): Flow<DownloadStreamState> =
     downloader.downloadMedia(
       metadata = metadata,
@@ -117,6 +118,20 @@ class DownloadRepository(
       maxThreads = maxThreads,
       streamUrlOverride = streamUrlOverride,
       downloadLocation = downloadLocation,
+      enhance4kAuto = enhance4kAuto,
+    )
+
+  fun downloadImageBatch(
+    metadata: TikTokMediaMetadata,
+    imageUrls: List<String>,
+    downloadLocation: DownloadLocation = DownloadLocation.MOVIES_MUSIC,
+    enhance4kAuto: Boolean = true,
+  ): Flow<DownloadStreamState> =
+    downloader.downloadImageBatch(
+      metadata = metadata,
+      imageUrls = imageUrls,
+      downloadLocation = downloadLocation,
+      enhance4kAuto = enhance4kAuto,
     )
 
   suspend fun saveToHistory(

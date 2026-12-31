@@ -15,9 +15,11 @@ import com.example.data.network.TikTokResolverService
 import com.example.data.repository.DownloadRepository
 import com.example.data.settings.AppSettingsRepository
 import com.example.data.settings.AppThemeStyle
+import com.example.data.settings.CustomThemePalette
 import com.example.data.settings.DefaultResolution
 import com.example.data.settings.DownloadLocation
 import com.example.data.settings.UserAppSettings
+import com.example.util.Formatters
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -41,6 +43,7 @@ sealed interface AnalysisUiState {
 enum class HistoryFilter(val label: String) {
   ALL("All"),
   VIDEO("Video"),
+  IMAGES("Images"),
   AUDIO("Audio"),
 }
 
@@ -54,6 +57,7 @@ data class DownloaderUiState(
   val activePreviewMediaUri: String? = null,
   val activePreviewTitle: String? = null,
   val activePreviewIsAudio: Boolean = false,
+  val activePreviewIsImage: Boolean = false,
   val activePreviewCoverUrl: String? = null,
   val activePreviewFormatLabel: String = "Media",
   val activePreviewMimeType: String = "video/mp4",
@@ -109,8 +113,11 @@ class DownloaderViewModel(application: Application) : AndroidViewModel(applicati
           HistoryFilter.VIDEO ->
             items.filter {
               it.format != DownloadFormat.MP3_AUDIO.name &&
-                it.format != DownloadFormat.M4A_AUDIO.name
+                it.format != DownloadFormat.M4A_AUDIO.name &&
+                it.format != DownloadFormat.IMAGE_HD_ORIGINAL.name
             }
+          HistoryFilter.IMAGES ->
+            items.filter { it.format == DownloadFormat.IMAGE_HD_ORIGINAL.name }
           HistoryFilter.AUDIO ->
             items.filter {
               it.format == DownloadFormat.MP3_AUDIO.name ||
@@ -258,7 +265,7 @@ class DownloaderViewModel(application: Application) : AndroidViewModel(applicati
               it.copy(
                 analysisState =
                   AnalysisUiState.Error(
-                    message = error.message ?: "Could not fetch this TikTok video. Try opening it in the TikTok browser.",
+                    message = error.message ?: "Could not fetch this TikTok media. Check the link and try again.",
                     sourceUrl = raw,
                   )
               )
@@ -322,9 +329,18 @@ class DownloaderViewModel(application: Application) : AndroidViewModel(applicati
     defaultRes: DefaultResolution,
   ): DownloadFormat {
     val available = metadata.availableFormats(preferNoWm)
+    val auto4k = appSettings.value.enhanced4kAutoMode
+    if (metadata.isPhotoPost && DownloadFormat.IMAGE_HD_ORIGINAL in available) {
+      return DownloadFormat.IMAGE_HD_ORIGINAL
+    }
+    if (auto4k) {
+      available.firstOrNull { it == DownloadFormat.MP4_4K }?.let { return it }
+      available.firstOrNull { it == DownloadFormat.MP4_2K }?.let { return it }
+      available.firstOrNull { it == DownloadFormat.MP4_1080P }?.let { return it }
+    }
     val preferred =
       when (defaultRes) {
-        DefaultResolution.BEST -> available.firstOrNull { !it.isAudio }
+        DefaultResolution.BEST -> available.firstOrNull { !it.isAudio && !it.isImage }
         DefaultResolution.UHD_4K -> available.firstOrNull { it == DownloadFormat.MP4_4K }
         DefaultResolution.QHD_2K -> available.firstOrNull { it == DownloadFormat.MP4_2K }
         DefaultResolution.FHD_1080P -> available.firstOrNull { it == DownloadFormat.MP4_1080P }
@@ -335,13 +351,14 @@ class DownloaderViewModel(application: Application) : AndroidViewModel(applicati
     return preferred ?: available.firstOrNull() ?: DownloadFormat.MP4_HD
   }
 
-  fun startDownload(formatOverride: DownloadFormat? = null) {
+  fun startDownload(formatOverride: DownloadFormat? = null, streamUrlOverride: String? = null) {
     val readyState = _uiState.value.analysisState as? AnalysisUiState.Ready ?: return
     val metadata = readyState.metadata
     val format = formatOverride ?: _uiState.value.selectedFormat
     val preferNoWm = _uiState.value.preferWatermarkFree
     val threads = DownloadQueueManager.getInstance(getApplication()).effectiveThreadCount()
     val downloadLoc = appSettings.value.downloadLocation
+    val enhance4k = appSettings.value.enhanced4kAutoMode
 
     downloadJob?.cancel()
     downloadJob =
@@ -353,7 +370,9 @@ class DownloaderViewModel(application: Application) : AndroidViewModel(applicati
             format = format,
             preferWatermarkFree = preferNoWm,
             maxThreads = threads,
+            streamUrlOverride = streamUrlOverride,
             downloadLocation = downloadLoc,
+            enhance4kAuto = enhance4k,
           )
           .collect { streamState ->
             _uiState.update { it.copy(downloadState = streamState) }
@@ -367,6 +386,43 @@ class DownloaderViewModel(application: Application) : AndroidViewModel(applicati
                 metadata = metadata,
                 format = format,
                 isWatermarkFree = isWmFree,
+                mediaUri = streamState.mediaUri,
+                fileName = streamState.fileName,
+                fileSizeBytes = streamState.fileSizeBytes,
+              )
+            }
+          }
+      }
+  }
+
+  fun downloadAllImages() {
+    val readyState = _uiState.value.analysisState as? AnalysisUiState.Ready ?: return
+    val metadata = readyState.metadata
+    val urls = metadata.imageUrls.ifEmpty { listOfNotNull(metadata.primaryHdImageUrl) }
+    if (urls.isEmpty()) return
+    val downloadLoc = appSettings.value.downloadLocation
+    val enhance4k = appSettings.value.enhanced4kAutoMode
+
+    downloadJob?.cancel()
+    downloadJob =
+      viewModelScope.launch {
+        _uiState.update {
+          it.copy(selectedFormat = DownloadFormat.IMAGE_HD_ORIGINAL, isPreviewPlaying = false)
+        }
+        repository
+          .downloadImageBatch(
+            metadata = metadata,
+            imageUrls = urls,
+            downloadLocation = downloadLoc,
+            enhance4kAuto = enhance4k,
+          )
+          .collect { streamState ->
+            _uiState.update { it.copy(downloadState = streamState) }
+            if (streamState is DownloadStreamState.Completed) {
+              repository.saveToHistory(
+                metadata = metadata,
+                format = DownloadFormat.IMAGE_HD_ORIGINAL,
+                isWatermarkFree = true,
                 mediaUri = streamState.mediaUri,
                 fileName = streamState.fileName,
                 fileSizeBytes = streamState.fileSizeBytes,
@@ -419,8 +475,9 @@ class DownloaderViewModel(application: Application) : AndroidViewModel(applicati
     _uiState.update {
       it.copy(
         activePreviewMediaUri = record.mediaUri,
-        activePreviewTitle = record.title,
+        activePreviewTitle = Formatters.cleanMediaTitle(record.title, "Saved Media"),
         activePreviewIsAudio = fmt.isAudio,
+        activePreviewIsImage = fmt.isImage,
         activePreviewCoverUrl = record.coverUrl,
         activePreviewFormatLabel = fmt.shortTag,
         activePreviewMimeType = fmt.mimeType,
@@ -449,8 +506,9 @@ class DownloaderViewModel(application: Application) : AndroidViewModel(applicati
     _uiState.update {
       it.copy(
         activePreviewMediaUri = mediaUri,
-        activePreviewTitle = title,
+        activePreviewTitle = Formatters.cleanMediaTitle(title, "Saved Media"),
         activePreviewIsAudio = format.isAudio,
+        activePreviewIsImage = format.isImage,
         activePreviewCoverUrl = coverUrl,
         activePreviewFormatLabel = format.shortTag,
         activePreviewMimeType = format.mimeType,
@@ -462,15 +520,23 @@ class DownloaderViewModel(application: Application) : AndroidViewModel(applicati
     mediaUri: String,
     title: String,
     isAudio: Boolean,
+    isImage: Boolean = false,
     mimeType: String,
   ) {
+    val defaultName =
+      when {
+        isImage -> "Device Image"
+        isAudio -> "Device Audio"
+        else -> "Device Video"
+      }
     _uiState.update {
       it.copy(
         activePreviewMediaUri = mediaUri,
-        activePreviewTitle = title.ifBlank { if (isAudio) "Device Audio" else "Device Video" },
+        activePreviewTitle = Formatters.cleanMediaTitle(title, defaultName),
         activePreviewIsAudio = isAudio,
+        activePreviewIsImage = isImage,
         activePreviewCoverUrl = null,
-        activePreviewFormatLabel = if (isAudio) "Device Audio" else "Device Video",
+        activePreviewFormatLabel = if (isImage) "HD IMG" else if (isAudio) "Audio" else "Video",
         activePreviewMimeType = mimeType,
       )
     }
@@ -482,6 +548,7 @@ class DownloaderViewModel(application: Application) : AndroidViewModel(applicati
         activePreviewMediaUri = null,
         activePreviewTitle = null,
         activePreviewIsAudio = false,
+        activePreviewIsImage = false,
         activePreviewCoverUrl = null,
         activePreviewFormatLabel = "Media",
         activePreviewMimeType = "video/mp4",
@@ -503,6 +570,14 @@ class DownloaderViewModel(application: Application) : AndroidViewModel(applicati
 
   fun setThemeStyle(style: AppThemeStyle) {
     viewModelScope.launch { settingsRepo.setThemeStyle(style) }
+  }
+
+  fun setCustomThemePalette(palette: CustomThemePalette) {
+    viewModelScope.launch { settingsRepo.setCustomThemePalette(palette) }
+  }
+
+  fun setEnhanced4kAutoMode(enabled: Boolean) {
+    viewModelScope.launch { settingsRepo.setEnhanced4kAutoMode(enabled) }
   }
 
   fun setDownloadLocation(location: DownloadLocation) {

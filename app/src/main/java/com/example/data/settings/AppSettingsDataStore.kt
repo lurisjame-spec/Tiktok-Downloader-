@@ -19,31 +19,41 @@ enum class AppThemeStyle(
   val subtitle: String,
   val isDark: Boolean,
 ) {
-  CYBERPUNK_NEON("Cyberpunk Neon", "Electric cyan & magenta", true),
-  AERO_SAPPHIRE("Aero Sapphire", "Classic midnight blue glass", true),
-  EMERALD_MATRIX("Emerald Matrix", "Deep jade & mint crystal", true),
-  SUNSET_AMBER("Sunset Amber", "Warm solar orange & gold", true),
-  ARCTIC_FROST("Arctic Frost", "Crisp glacial sky light", false),
+  CYBERPUNK_NEON("Cyberpunk Neon", "Cyan & magenta glow", true),
+  AERO_SAPPHIRE("Aero Sapphire", "Midnight blue glass", true),
+  EMERALD_MATRIX("Emerald Matrix", "Jade & mint crystal", true),
+  SUNSET_AMBER("Sunset Amber", "Solar orange & gold", true),
+  ARCTIC_FROST("Arctic Frost", "Crisp sky light", false),
+  CUSTOM("Custom Color", "Full color studio", true),
 }
 
+data class CustomThemePalette(
+  val primaryArgb: Int = 0xFF00E5FF.toInt(),
+  val secondaryArgb: Int = 0xFFFF2E93.toInt(),
+  val backgroundArgb: Int = 0xFF0D0F24.toInt(),
+  val isDark: Boolean = true,
+)
+
 enum class DownloadLocation(val label: String, val folderSummary: String) {
-  MOVIES_MUSIC("Gallery & Music", "Movies/YodaSave · Music/YodaSave"),
-  DOWNLOADS("Downloads Folder", "Downloads/YodaSave"),
+  MOVIES_MUSIC("Gallery", "Movies · Pictures · Music"),
+  DOWNLOADS("Downloads", "Downloads/YodaSave"),
 }
 
 enum class DefaultResolution(val label: String, val shortTag: String) {
-  BEST("Auto (Best Available)", "Auto"),
-  UHD_4K("4K Ultra HD (2160p)", "4K"),
-  QHD_2K("2K Quad HD (1440p)", "2K"),
+  BEST("4K Auto Best", "4K Auto"),
+  UHD_4K("4K Ultra HD", "4K"),
+  QHD_2K("2K Quad HD", "2K"),
   FHD_1080P("1080p Full HD", "1080p"),
   HD_720P("720p HD", "720p"),
-  SD_480P("480p Standard", "480p"),
-  SD_360P("360p Data Saver", "360p"),
+  SD_480P("480p SD", "480p"),
+  SD_360P("360p Saver", "360p"),
 }
 
 data class UserAppSettings(
   val themeStyle: AppThemeStyle = AppThemeStyle.CYBERPUNK_NEON,
   val isDarkTheme: Boolean = true,
+  val customPalette: CustomThemePalette = CustomThemePalette(),
+  val enhanced4kAutoMode: Boolean = true,
   val downloadLocation: DownloadLocation = DownloadLocation.MOVIES_MUSIC,
   val defaultResolution: DefaultResolution = DefaultResolution.BEST,
   val wifiOnly: Boolean = false,
@@ -60,6 +70,11 @@ class AppSettingsRepository(context: Context) {
   companion object {
     private val KEY_THEME_STYLE = stringPreferencesKey("app_theme_style")
     private val KEY_DARK_THEME = booleanPreferencesKey("is_dark_theme")
+    private val KEY_CUSTOM_PRIMARY = intPreferencesKey("custom_theme_primary_argb")
+    private val KEY_CUSTOM_SECONDARY = intPreferencesKey("custom_theme_secondary_argb")
+    private val KEY_CUSTOM_BG = intPreferencesKey("custom_theme_bg_argb")
+    private val KEY_CUSTOM_IS_DARK = booleanPreferencesKey("custom_theme_is_dark")
+    private val KEY_ENHANCED_4K_AUTO = booleanPreferencesKey("enhanced_4k_auto_mode")
     private val KEY_DOWNLOAD_LOCATION = stringPreferencesKey("download_location")
     private val KEY_DEFAULT_RESOLUTION = stringPreferencesKey("default_resolution")
     private val KEY_WIFI_ONLY = booleanPreferencesKey("wifi_only")
@@ -87,9 +102,20 @@ class AppSettingsRepository(context: Context) {
               true -> AppThemeStyle.CYBERPUNK_NEON
               null -> AppThemeStyle.CYBERPUNK_NEON
             }
+        val customPalette =
+          CustomThemePalette(
+            primaryArgb = prefs[KEY_CUSTOM_PRIMARY] ?: 0xFF00E5FF.toInt(),
+            secondaryArgb = prefs[KEY_CUSTOM_SECONDARY] ?: 0xFFFF2E93.toInt(),
+            backgroundArgb = prefs[KEY_CUSTOM_BG] ?: 0xFF0D0F24.toInt(),
+            isDark = prefs[KEY_CUSTOM_IS_DARK] ?: true,
+          )
+        val effectiveDark =
+          if (resolvedTheme == AppThemeStyle.CUSTOM) customPalette.isDark else resolvedTheme.isDark
         UserAppSettings(
           themeStyle = resolvedTheme,
-          isDarkTheme = resolvedTheme.isDark,
+          isDarkTheme = effectiveDark,
+          customPalette = customPalette,
+          enhanced4kAutoMode = prefs[KEY_ENHANCED_4K_AUTO] ?: true,
           downloadLocation =
             DownloadLocation.entries.firstOrNull { it.name == locName }
               ?: DownloadLocation.MOVIES_MUSIC,
@@ -107,8 +133,25 @@ class AppSettingsRepository(context: Context) {
   suspend fun setThemeStyle(style: AppThemeStyle) {
     dataStore.edit {
       it[KEY_THEME_STYLE] = style.name
-      it[KEY_DARK_THEME] = style.isDark
+      if (style != AppThemeStyle.CUSTOM) {
+        it[KEY_DARK_THEME] = style.isDark
+      }
     }
+  }
+
+  suspend fun setCustomThemePalette(palette: CustomThemePalette) {
+    dataStore.edit {
+      it[KEY_THEME_STYLE] = AppThemeStyle.CUSTOM.name
+      it[KEY_CUSTOM_PRIMARY] = palette.primaryArgb
+      it[KEY_CUSTOM_SECONDARY] = palette.secondaryArgb
+      it[KEY_CUSTOM_BG] = palette.backgroundArgb
+      it[KEY_CUSTOM_IS_DARK] = palette.isDark
+      it[KEY_DARK_THEME] = palette.isDark
+    }
+  }
+
+  suspend fun setEnhanced4kAutoMode(enabled: Boolean) {
+    dataStore.edit { it[KEY_ENHANCED_4K_AUTO] = enabled }
   }
 
   suspend fun setDarkTheme(isDark: Boolean) {

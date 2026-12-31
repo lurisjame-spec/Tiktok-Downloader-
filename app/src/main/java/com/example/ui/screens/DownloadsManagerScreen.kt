@@ -28,6 +28,7 @@ import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.DeleteSweep
+import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -290,7 +291,7 @@ fun DownloadsManagerScreen(
       if (activeTasks.isNotEmpty()) {
         item {
           Text(
-            text = "Active Downloads (${activeTasks.size})",
+            text = "Active (${activeTasks.size})",
             style = MaterialTheme.typography.titleLarge,
             color = tokens.textPrimary,
           )
@@ -314,18 +315,11 @@ fun DownloadsManagerScreen(
           verticalAlignment = Alignment.CenterVertically,
           horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-          Column {
-            Text(
-              text = "Saved Media List (${historyItems.size})",
-              style = MaterialTheme.typography.titleLarge,
-              color = tokens.textPrimary,
-            )
-            Text(
-              text = "Tap any item to open in built-in player",
-              style = MaterialTheme.typography.labelSmall,
-              color = if (tokens.isDark) tokens.accentPrimary else tokens.accentSecondary,
-            )
-          }
+          Text(
+            text = "Saved (${historyItems.size})",
+            style = MaterialTheme.typography.titleLarge,
+            color = tokens.textPrimary,
+          )
           if (historyItems.isNotEmpty()) {
             IconButton(
               onClick = { showClearHistoryConfirm = true },
@@ -383,8 +377,8 @@ fun DownloadsManagerScreen(
                 fontWeight = FontWeight.Bold,
               )
               Text(
-                text = "Paste a TikTok link on Home or open the TikTok Browser tab to start saving.",
-                style = MaterialTheme.typography.bodyMedium,
+                text = "Paste a TikTok link to save 4K video or HD images.",
+                style = MaterialTheme.typography.bodySmall,
                 color = tokens.textSecondary,
               )
             }
@@ -631,7 +625,11 @@ private fun CompletedDownloadCard(
           ) {
             Icon(
               imageVector =
-                if (format.isAudio) Icons.Rounded.MusicNote else Icons.Rounded.PlayArrow,
+                when {
+                  format.isImage -> Icons.Rounded.Image
+                  format.isAudio -> Icons.Rounded.MusicNote
+                  else -> Icons.Rounded.PlayArrow
+                },
               contentDescription = "Open in built-in player",
               tint = Color.White,
               modifier = Modifier.size(18.dp),
@@ -646,11 +644,11 @@ private fun CompletedDownloadCard(
           verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
           Text(
-            text = record.title,
+            text = Formatters.cleanMediaTitle(record.title, "Saved Media"),
             style = MaterialTheme.typography.titleMedium,
             color = tokens.textPrimary,
             fontWeight = FontWeight.SemiBold,
-            maxLines = 2,
+            maxLines = 1,
             overflow = TextOverflow.Ellipsis,
           )
           Row(
@@ -659,14 +657,19 @@ private fun CompletedDownloadCard(
           ) {
             GlassBadge(
               text = format.shortTag,
-              accentColor = if (format.isAudio) tokens.accentSecondary else tokens.accentPrimary,
+              accentColor =
+                when {
+                  format.isImage -> tokens.accentTertiary
+                  format.isAudio -> tokens.accentSecondary
+                  else -> tokens.accentPrimary
+                },
             )
             Text(
               text = Formatters.formatBytes(record.fileSizeBytes),
               style = MaterialTheme.typography.labelSmall,
               color = tokens.textSecondary,
             )
-            if (record.durationSeconds > 0) {
+            if (record.durationSeconds > 0 && !format.isImage) {
               Text(
                 text = "· ${Formatters.formatDuration(record.durationSeconds)}",
                 style = MaterialTheme.typography.labelSmall,
@@ -689,12 +692,22 @@ private fun CompletedDownloadCard(
         horizontalArrangement = Arrangement.SpaceBetween,
       ) {
         PrismPrimaryButton(
-          text = if (format.isAudio) "Play Audio" else "Play Video",
+          text =
+            when {
+              format.isImage -> "View HD"
+              format.isAudio -> "Play Audio"
+              else -> "Play Video"
+            },
           onClick = onPlay,
           modifier = Modifier.weight(1f).testTag("play_builtin_${record.id}"),
           leadingIcon = {
             Icon(
-              imageVector = if (format.isAudio) Icons.Rounded.MusicNote else Icons.Rounded.PlayArrow,
+              imageVector =
+                when {
+                  format.isImage -> Icons.Rounded.Image
+                  format.isAudio -> Icons.Rounded.MusicNote
+                  else -> Icons.Rounded.PlayArrow
+                },
               contentDescription = null,
               tint = Color.White,
               modifier = Modifier.size(18.dp),

@@ -38,11 +38,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Home
-import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Home
-import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
@@ -89,7 +87,6 @@ import androidx.navigation.compose.rememberNavController
 import com.example.ui.components.AeroSplashOverlay
 import com.example.ui.components.BuiltInMediaPlayerDialog
 import com.example.ui.components.PrismAtmosphericBackdrop
-import com.example.ui.screens.BrowserScreen
 import com.example.ui.screens.DownloadSheetDialog
 import com.example.ui.screens.DownloadsManagerScreen
 import com.example.ui.screens.HomeScreen
@@ -107,8 +104,6 @@ import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 
 @Serializable data object HomeRoute
-
-@Serializable data object BrowserRoute
 
 @Serializable data object DownloadsRoute
 
@@ -143,7 +138,10 @@ class MainActivity : ComponentActivity() {
         }
       }
 
-      YodaSaveTheme(themeStyle = appSettings.themeStyle) {
+      YodaSaveTheme(
+        themeStyle = appSettings.themeStyle,
+        customPalette = appSettings.customPalette,
+      ) {
         YodaSaveApp(viewModel = downloaderViewModel, queueViewModel = queueViewModel)
       }
     }
@@ -200,22 +198,27 @@ fun YodaSaveApp(viewModel: DownloaderViewModel, queueViewModel: QueueViewModel) 
                 if (cursor.moveToFirst()) cursor.getString(0) else null
               }
           }.getOrNull()
-        val isAudio = mime.startsWith("audio/") ||
+        val isImage = mime.startsWith("image/") ||
+          displayName?.lowercase()?.let {
+            it.endsWith(".jpg") || it.endsWith(".jpeg") || it.endsWith(".png") || it.endsWith(".webp")
+          } == true
+        val isAudio = !isImage && (mime.startsWith("audio/") ||
           displayName?.lowercase()?.let {
             it.endsWith(".mp3") || it.endsWith(".m4a") || it.endsWith(".wav") || it.endsWith(".ogg")
-          } == true
+          } == true)
         viewModel.openDeviceMedia(
           mediaUri = uri.toString(),
-          title = displayName ?: if (isAudio) "Phone Audio" else "Phone Video",
+          title = displayName ?: if (isImage) "Device Image" else if (isAudio) "Device Audio" else "Device Video",
           isAudio = isAudio,
-          mimeType = mime.ifBlank { if (isAudio) "audio/*" else "video/*" },
+          isImage = isImage,
+          mimeType = mime.ifBlank { if (isImage) "image/*" else if (isAudio) "audio/*" else "video/*" },
         )
       }
     }
 
   val openDeviceMediaPicker: () -> Unit = {
     runCatching {
-      deviceMediaPickerLauncher.launch(arrayOf("video/*", "audio/*"))
+      deviceMediaPickerLauncher.launch(arrayOf("video/*", "image/*", "audio/*"))
     }.onFailure {
       showMessage("Unable to open device media picker on this device.")
     }
@@ -236,7 +239,6 @@ fun YodaSaveApp(viewModel: DownloaderViewModel, queueViewModel: QueueViewModel) 
 
   val uiState by viewModel.uiState.collectAsStateWithLifecycle()
   val appSettings by viewModel.appSettings.collectAsStateWithLifecycle()
-  val browsingHistory by viewModel.browsingHistory.collectAsStateWithLifecycle()
   val recentSavedHistory by viewModel.recentSavedHistory.collectAsStateWithLifecycle()
   val historyItems by viewModel.filteredHistory.collectAsStateWithLifecycle()
   val historyFilter by viewModel.historyFilter.collectAsStateWithLifecycle()
@@ -255,13 +257,6 @@ fun YodaSaveApp(viewModel: DownloaderViewModel, queueViewModel: QueueViewModel) 
         selectedIcon = Icons.Rounded.Home,
         unselectedIcon = Icons.Outlined.Home,
         testTag = "nav_home",
-      ),
-      NavDestinationItem(
-        route = BrowserRoute,
-        labelRes = R.string.nav_browser,
-        selectedIcon = Icons.Rounded.Public,
-        unselectedIcon = Icons.Outlined.Public,
-        testTag = "nav_browser",
       ),
       NavDestinationItem(
         route = DownloadsRoute,
@@ -359,28 +354,20 @@ fun YodaSaveApp(viewModel: DownloaderViewModel, queueViewModel: QueueViewModel) 
                   onAnalyzeDirectUrl = { url ->
                     viewModel.analyzeLink(rawInputOverride = url, autoDownloadBestHd = false)
                   },
-                  onOpenPlatformInBrowser = { url ->
-                    viewModel.openInBrowser(url)
-                    navigateTo(BrowserRoute)
+                  onOpenTikTokExternal = { url ->
+                    runCatching {
+                      context.startActivity(
+                        Intent(Intent.ACTION_VIEW, Uri.parse(url))
+                          .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                      )
+                    }.onFailure {
+                      showMessage("No browser app found to open link.")
+                    }
                   },
                   onOpenDeviceMediaPicker = openDeviceMediaPicker,
                   onPlaySavedItem = viewModel::openVaultPlayer,
                   onOpenSettings = { navigateTo(SettingsRoute) },
                   onShowMessage = showMessage,
-                )
-              }
-
-              composable<BrowserRoute> {
-                BrowserScreen(
-                  initialTargetUrl = uiState.browserTargetUrl,
-                  onConsumeTargetUrl = viewModel::consumeBrowserTargetUrl,
-                  browsingHistory = browsingHistory,
-                  onRecordVisit = viewModel::recordBrowserVisit,
-                  onDeleteHistoryItem = viewModel::deleteBrowsingEntry,
-                  onClearBrowsingHistory = viewModel::clearBrowsingHistory,
-                  onDownloadDetectedMedia = { pageUrl, pageTitle, detected ->
-                    viewModel.analyzeBrowserDetectedStreams(pageUrl, pageTitle, detected)
-                  },
                 )
               }
 
@@ -426,6 +413,8 @@ fun YodaSaveApp(viewModel: DownloaderViewModel, queueViewModel: QueueViewModel) 
                   settings = appSettings,
                   totalSavedCount = totalSavedCount,
                   onSelectThemeStyle = viewModel::setThemeStyle,
+                  onUpdateCustomPalette = viewModel::setCustomThemePalette,
+                  onToggleEnhanced4kAuto = viewModel::setEnhanced4kAutoMode,
                   onSelectDownloadLocation = viewModel::setDownloadLocation,
                   onSelectDefaultResolution = viewModel::setDefaultResolution,
                   onToggleWifiOnly = viewModel::setWifiOnly,
@@ -459,17 +448,26 @@ fun YodaSaveApp(viewModel: DownloaderViewModel, queueViewModel: QueueViewModel) 
     // Download Screen Modal Sheet
     DownloadSheetDialog(
       uiState = uiState,
+      enhanced4kAuto = appSettings.enhanced4kAutoMode,
+      onToggleEnhanced4kAuto = viewModel::setEnhanced4kAutoMode,
       onDismiss = viewModel::dismissDownloadSheet,
       onRetryAnalyze = { viewModel.analyzeLink(autoDownloadBestHd = false) },
-      onOpenInBrowser = { url ->
+      onOpenExternalUrl = { url ->
         viewModel.dismissDownloadSheet()
-        viewModel.openInBrowser(url)
-        navigateTo(BrowserRoute)
+        runCatching {
+          context.startActivity(
+            Intent(Intent.ACTION_VIEW, Uri.parse(url))
+              .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+          )
+        }.onFailure {
+          showMessage("No browser app found to open link.")
+        }
       },
       onToggleWatermarkFree = viewModel::toggleWatermarkPreference,
       onSelectFormat = viewModel::selectFormat,
       onTogglePreviewPlayer = viewModel::toggleInlinePreview,
-      onStartDownload = { viewModel.startDownload() },
+      onStartDownload = { urlOverride -> viewModel.startDownload(streamUrlOverride = urlOverride) },
+      onDownloadAllImages = viewModel::downloadAllImages,
       onAddToQueue = {
         if (appSettings.notificationsEnabled) requestNotificationsIfNeeded()
         viewModel.addToDownloadQueue { added ->
@@ -487,7 +485,7 @@ fun YodaSaveApp(viewModel: DownloaderViewModel, queueViewModel: QueueViewModel) 
       onShowMessage = showMessage,
     )
 
-    // Root-level Built-in Media Player Dialog (video & audio)
+    // Root-level Full-Screen Animated Built-in Media Player Dialog (video, image & audio)
     uiState.activePreviewMediaUri?.let { mediaUri ->
       val currentIndex = recentSavedHistory.indexOfFirst { it.mediaUri == mediaUri }
       val playlistBadge =
@@ -507,6 +505,7 @@ fun YodaSaveApp(viewModel: DownloaderViewModel, queueViewModel: QueueViewModel) 
         mediaUri = mediaUri,
         title = uiState.activePreviewTitle ?: "Saved Media",
         isAudio = uiState.activePreviewIsAudio,
+        isImage = uiState.activePreviewIsImage,
         coverUrl = uiState.activePreviewCoverUrl,
         formatLabel = uiState.activePreviewFormatLabel,
         mimeTypeHint = uiState.activePreviewMimeType,

@@ -2,6 +2,12 @@ package com.example.data.download
 
 import android.content.ContentValues
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.ColorMatrix
+import android.graphics.ColorMatrixColorFilter
+import android.graphics.Paint
 import android.media.MediaScannerConnection
 import android.net.Uri
 import android.os.Build
@@ -78,12 +84,13 @@ class MediaDownloader(
     preservePartOnCancel: Boolean = false,
     streamUrlOverride: String? = null,
     downloadLocation: DownloadLocation = DownloadLocation.MOVIES_MUSIC,
+    enhance4kAuto: Boolean = false,
   ): Flow<DownloadStreamState> =
     channelFlow {
       val targetUrl =
         when {
           !streamUrlOverride.isNullOrBlank() -> streamUrlOverride
-          !format.isAudio && !preferWatermarkFree && metadata.watermarkedVideoUrl != null ->
+          !format.isAudio && !format.isImage && !preferWatermarkFree && metadata.watermarkedVideoUrl != null ->
             metadata.watermarkedVideoUrl
           else -> metadata.urlFor(format)
         }
@@ -91,7 +98,7 @@ class MediaDownloader(
       if (targetUrl.isNullOrBlank()) {
         send(
           DownloadStreamState.Failed(
-            message = "Selected format (${format.shortTag}) is unavailable for this video.",
+            message = "Selected format (${format.shortTag}) is unavailable for this post.",
             format = format,
           )
         )
@@ -101,7 +108,7 @@ class MediaDownloader(
       if (targetUrl.contains(".m3u8", ignoreCase = true)) {
         send(
           DownloadStreamState.Failed(
-            message = "This video is available as an HLS stream only. Use the built-in preview player to stream it directly.",
+            message = "HLS stream only. Use the built-in player to stream it directly.",
             format = format,
           )
         )
@@ -114,10 +121,17 @@ class MediaDownloader(
           .replace(Regex("[^a-zA-Z0-9_-]"), "")
           .take(24)
           .ifBlank { "media" }
-      val fileName = "YodaSave_${safeAuthor}_${metadata.videoId}_${format.shortTag.replace(" ", "")}.${format.extension}"
+      val ext =
+        if (format.isImage) detectImageExtensionFromUrl(targetUrl, enhance4kAuto)
+        else format.extension
+      val mimeType =
+        if (format.isImage) imageMimeForExtension(ext)
+        else format.mimeType
+      val tag = if (format.isImage && enhance4kAuto) "4K_IMG" else format.shortTag.replace(" ", "")
+      val fileName = "YodaSave_${safeAuthor}_${metadata.videoId}_${tag}.$ext"
       val tempFile =
         if (!resumeTempPath.isNullOrBlank()) File(resumeTempPath)
-        else File(context.cacheDir, "part_${metadata.videoId}_${format.name}.${format.extension}")
+        else File(context.cacheDir, "part_${metadata.videoId}_${format.name}.$ext")
 
       val requestUserAgent = metadata.userAgentFor(targetUrl) ?: USER_AGENT
       val extraHeaders = metadata.streamHeaders
@@ -194,12 +208,29 @@ class MediaDownloader(
         )
 
         send(DownloadStreamState.Saving(format))
-        val savedUri = persistToMediaStore(tempFile, fileName, format, downloadLocation)
+        val outputFile =
+          if (format.isImage && enhance4kAuto) {
+            enhanceImageTo4kFile(tempFile) ?: tempFile
+          } else {
+            tempFile
+          }
+        val finalOutputSize = outputFile.length().coerceAtLeast(1L)
+        val savedUri =
+          persistToMediaStore(
+            sourceFile = outputFile,
+            fileName = fileName,
+            format = format,
+            downloadLocation = downloadLocation,
+            mimeOverride = mimeType,
+          )
+        if (outputFile != tempFile && outputFile.exists()) {
+          outputFile.delete()
+        }
         send(
           DownloadStreamState.Completed(
             mediaUri = savedUri.toString(),
             fileName = fileName,
-            fileSizeBytes = finalSize,
+            fileSizeBytes = finalOutputSize,
             format = format,
           )
         )
@@ -502,19 +533,214 @@ class MediaDownloader(
     }
   }
 
+  fun downloadImageBatch(
+    metadata: TikTokMediaMetadata,
+    imageUrls: List<String>,
+    downloadLocation: DownloadLocation,
+    enhance4kAuto: Boolean,
+  ): Flow<DownloadStreamState> =
+    channelFlow {
+      val cleanUrls = imageUrls.filter { it.startsWith("http") }.distinct()
+      if (cleanUrls.isEmpty()) {
+        send(DownloadStreamState.Failed("No HD images found.", DownloadFormat.IMAGE_HD_ORIGINAL))
+        return@channelFlow
+      }
+      val safeAuthor =
+        metadata.authorHandle
+          .removePrefix("@")
+          .replace(Regex("[^a-zA-Z0-9_-]"), "")
+          .take(24)
+          .ifBlank { "media" }
+      val total = cleanUrls.size
+      var lastSavedUri = ""
+      var lastFileName = ""
+      var totalSavedBytes = 0L
+
+      for ((index, imgUrl) in cleanUrls.withIndex()) {
+        currentCoroutineContext().ensureActive()
+        val ext = detectImageExtensionFromUrl(imgUrl, enhance4kAuto)
+        val mime = imageMimeForExtension(ext)
+        val tag = if (enhance4kAuto) "4K" else "HD"
+        val fileName = "YodaSave_${safeAuthor}_${metadata.videoId}_${tag}_${index + 1}.$ext"
+        val tempFile = File(context.cacheDir, "part_img_${metadata.videoId}_${index}.$ext")
+        try {
+          send(
+            DownloadStreamState.Downloading(
+              downloadedBytes = index.toLong(),
+              totalBytes = total.toLong(),
+              speedBytesPerSec = 0L,
+              progress = (index.toFloat() / total.toFloat()).coerceIn(0f, 0.99f),
+              format = DownloadFormat.IMAGE_HD_ORIGINAL,
+              threadsUsed = 1,
+            )
+          )
+          downloadSingleStreamWithResume(
+            url = imgUrl,
+            destFile = tempFile,
+            expectedTotal = 0L,
+            supportsRanges = false,
+            format = DownloadFormat.IMAGE_HD_ORIGINAL,
+            userAgent = metadata.userAgentFor(imgUrl) ?: USER_AGENT,
+            extraHeaders = metadata.streamHeaders,
+            onProgress = { _, _, speed, _ ->
+              trySend(
+                DownloadStreamState.Downloading(
+                  downloadedBytes = (index + 1).toLong(),
+                  totalBytes = total.toLong(),
+                  speedBytesPerSec = speed,
+                  progress = ((index + 0.6f) / total.toFloat()).coerceIn(0f, 0.99f),
+                  format = DownloadFormat.IMAGE_HD_ORIGINAL,
+                  threadsUsed = 1,
+                )
+              )
+            },
+          )
+          val outputFile =
+            if (enhance4kAuto) enhanceImageTo4kFile(tempFile) ?: tempFile
+            else tempFile
+          val savedUri =
+            persistToMediaStore(
+              sourceFile = outputFile,
+              fileName = fileName,
+              format = DownloadFormat.IMAGE_HD_ORIGINAL,
+              downloadLocation = downloadLocation,
+              mimeOverride = mime,
+            )
+          totalSavedBytes += outputFile.length().coerceAtLeast(1L)
+          lastSavedUri = savedUri.toString()
+          lastFileName = if (total > 1) "$total HD Images Saved" else fileName
+          if (outputFile != tempFile && outputFile.exists()) outputFile.delete()
+        } catch (e: CancellationException) {
+          throw e
+        } catch (e: Exception) {
+          if (index == 0 && total == 1) {
+            send(
+              DownloadStreamState.Failed(
+                e.message ?: "Unable to save image.",
+                DownloadFormat.IMAGE_HD_ORIGINAL,
+              )
+            )
+            return@channelFlow
+          }
+        } finally {
+          if (tempFile.exists()) tempFile.delete()
+        }
+      }
+
+      if (lastSavedUri.isBlank()) {
+        send(DownloadStreamState.Failed("Unable to save images.", DownloadFormat.IMAGE_HD_ORIGINAL))
+      } else {
+        send(
+          DownloadStreamState.Completed(
+            mediaUri = lastSavedUri,
+            fileName = lastFileName,
+            fileSizeBytes = totalSavedBytes,
+            format = DownloadFormat.IMAGE_HD_ORIGINAL,
+          )
+        )
+      }
+    }.flowOn(Dispatchers.IO)
+
+  private fun detectImageExtensionFromUrl(url: String, enhance4kAuto: Boolean): String {
+    if (enhance4kAuto) return "jpg"
+    val clean = url.substringBefore("?").lowercase()
+    return when {
+      clean.endsWith(".png") -> "png"
+      clean.endsWith(".webp") -> "webp"
+      else -> "jpg"
+    }
+  }
+
+  private fun imageMimeForExtension(ext: String): String =
+    when (ext.lowercase()) {
+      "png" -> "image/png"
+      "webp" -> "image/webp"
+      else -> "image/jpeg"
+    }
+
+  /**
+   * High-quality 4K Auto image enhancer: gently upscales smaller images toward 2160p short-edge
+   * (capped at 3840px long-edge for safe memory use) with subtle clarity/contrast tuning.
+   */
+  private fun enhanceImageTo4kFile(sourceFile: File): File? {
+    return runCatching {
+      val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+      BitmapFactory.decodeFile(sourceFile.absolutePath, bounds)
+      val srcW = bounds.outWidth
+      val srcH = bounds.outHeight
+      if (srcW <= 0 || srcH <= 0) return null
+
+      val maxOriginal = maxOf(srcW, srcH)
+      val minOriginal = minOf(srcW, srcH)
+      val targetLongEdge = 3840f
+      val targetShortEdge = 2160f
+
+      // Only upscale if image is below 4K envelope; otherwise re-encode cleanly with subtle clarity
+      val scaleByShort = targetShortEdge / minOriginal.toFloat()
+      val scaleByLong = targetLongEdge / maxOriginal.toFloat()
+      val scale = minOf(scaleByShort, scaleByLong).coerceIn(1f, 2.5f)
+
+      val decoded =
+        BitmapFactory.decodeFile(
+          sourceFile.absolutePath,
+          BitmapFactory.Options().apply { inPreferredConfig = Bitmap.Config.ARGB_8888 },
+        ) ?: return null
+
+      val dstW = (decoded.width * scale).toInt().coerceAtMost(3840).coerceAtLeast(decoded.width)
+      val dstH = (decoded.height * scale).toInt().coerceAtMost(3840).coerceAtLeast(decoded.height)
+
+      val outBitmap = Bitmap.createBitmap(dstW, dstH, Bitmap.Config.ARGB_8888)
+      val canvas = Canvas(outBitmap)
+      val clarityPaint =
+        Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG or Paint.DITHER_FLAG).apply {
+          // Subtle contrast & vibrance boost for crisp 4K display appearance
+          val contrast = 1.04f
+          val translate = (-0.5f * contrast + 0.5f) * 255f
+          val cm =
+            ColorMatrix(
+              floatArrayOf(
+                contrast, 0f, 0f, 0f, translate,
+                0f, contrast, 0f, 0f, translate,
+                0f, 0f, contrast, 0f, translate,
+                0f, 0f, 0f, 1f, 0f,
+              )
+            )
+          val sat = ColorMatrix().apply { setSaturation(1.06f) }
+          cm.postConcat(sat)
+          colorFilter = ColorMatrixColorFilter(cm)
+        }
+
+      val dstRect = android.graphics.Rect(0, 0, dstW, dstH)
+      canvas.drawBitmap(decoded, null, dstRect, clarityPaint)
+      decoded.recycle()
+
+      val enhancedFile = File(context.cacheDir, "enh_${sourceFile.nameWithoutExtension}.jpg")
+      BufferedOutputStream(FileOutputStream(enhancedFile), BUFFER_SIZE).use { out ->
+        outBitmap.compress(Bitmap.CompressFormat.JPEG, 96, out)
+        out.flush()
+      }
+      outBitmap.recycle()
+      enhancedFile
+    }.getOrNull()
+  }
+
   private fun persistToMediaStore(
     sourceFile: File,
     fileName: String,
     format: DownloadFormat,
     downloadLocation: DownloadLocation = DownloadLocation.MOVIES_MUSIC,
+    mimeOverride: String? = null,
   ): Uri {
     val resolver = context.contentResolver
+    val finalMime = mimeOverride ?: format.mimeType
 
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
       val collectionUri =
         when {
           downloadLocation == DownloadLocation.DOWNLOADS ->
             MediaStore.Downloads.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+          format.isImage ->
+            MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
           format.isAudio ->
             MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
           else ->
@@ -525,6 +751,7 @@ class MediaDownloader(
         when {
           downloadLocation == DownloadLocation.DOWNLOADS ->
             "${Environment.DIRECTORY_DOWNLOADS}/YodaSave"
+          format.isImage -> "${Environment.DIRECTORY_PICTURES}/YodaSave"
           format.isAudio -> "${Environment.DIRECTORY_MUSIC}/YodaSave"
           else -> "${Environment.DIRECTORY_MOVIES}/YodaSave"
         }
@@ -532,7 +759,7 @@ class MediaDownloader(
       val values =
         ContentValues().apply {
           put(MediaStore.MediaColumns.DISPLAY_NAME, fileName)
-          put(MediaStore.MediaColumns.MIME_TYPE, format.mimeType)
+          put(MediaStore.MediaColumns.MIME_TYPE, finalMime)
           put(MediaStore.MediaColumns.RELATIVE_PATH, relativeFolder)
           put(MediaStore.MediaColumns.IS_PENDING, 1)
         }
@@ -557,6 +784,7 @@ class MediaDownloader(
       val baseType =
         when {
           downloadLocation == DownloadLocation.DOWNLOADS -> Environment.DIRECTORY_DOWNLOADS
+          format.isImage -> Environment.DIRECTORY_PICTURES
           format.isAudio -> Environment.DIRECTORY_MUSIC
           else -> Environment.DIRECTORY_MOVIES
         }
@@ -567,7 +795,7 @@ class MediaDownloader(
       MediaScannerConnection.scanFile(
         context,
         arrayOf(destFile.absolutePath),
-        arrayOf(format.mimeType),
+        arrayOf(finalMime),
         null,
       )
       return Uri.fromFile(destFile)

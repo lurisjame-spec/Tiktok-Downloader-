@@ -39,4 +39,22 @@ object Formatters {
     val sdf = SimpleDateFormat("MMM d, HH:mm", Locale.getDefault())
     return sdf.format(Date(epochMs))
   }
+
+  private val URL_STRIP_REGEX = Regex("""https?://\S+""", RegexOption.IGNORE_CASE)
+  private val HASHTAG_STRIP_REGEX = Regex("""#[^\s#]+""")
+  private val MULTI_SPACE_REGEX = Regex("""\s+""")
+
+  /**
+   * Cleans noisy TikTok full captions by removing URLs, trailing hashtag dumps,
+   * and excessive whitespace so titles remain short and readable.
+   */
+  fun cleanMediaTitle(rawTitle: String?, fallback: String = "TikTok Media"): String {
+    val raw = rawTitle?.trim().orEmpty()
+    if (raw.isEmpty()) return fallback
+    val withoutUrls = URL_STRIP_REGEX.replace(raw, " ")
+    val withoutTags = HASHTAG_STRIP_REGEX.replace(withoutUrls, " ")
+    val collapsed = MULTI_SPACE_REGEX.replace(withoutTags, " ").trim(' ', '-', '·', '|', ',', ';')
+    val candidate = collapsed.ifBlank { fallback }
+    return if (candidate.length > 56) candidate.take(55).trimEnd() + "…" else candidate
+  }
 }

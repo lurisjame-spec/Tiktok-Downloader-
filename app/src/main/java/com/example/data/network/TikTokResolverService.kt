@@ -87,35 +87,153 @@ class TikTokResolverService(
           val play = normalizeMediaUrl(data.optString("play"))
           val wmPlay = normalizeMediaUrl(data.optString("wmplay"))
           val music = normalizeMediaUrl(data.optString("music"))
+          val originCover = normalizeMediaUrl(data.optString("origin_cover"))
+          val cover = normalizeMediaUrl(data.optString("cover"))
+          val bestCover = originCover ?: cover
 
-          if (hdPlay == null && play == null && wmPlay == null && music == null) {
+          val imageList = mutableListOf<String>()
+          val imagesArray = data.optJSONArray("images")
+          if (imagesArray != null) {
+            for (i in 0 until imagesArray.length()) {
+              val imgUrl = normalizeMediaUrl(imagesArray.optString(i))
+              if (imgUrl != null) imageList += imgUrl
+            }
+          }
+          val isPhotoPost = imageList.isNotEmpty()
+
+          if (hdPlay == null && play == null && wmPlay == null && music == null && imageList.isEmpty()) {
             return@withContext Result.failure(
-              IllegalStateException("No downloadable media streams found for this link.")
+              IllegalStateException("No downloadable media found for this TikTok link.")
             )
           }
+
+          val hdSize = data.optLong("hd_size", 0L)
+          val sdSize = data.optLong("size", 0L)
+          val streamOpts = mutableListOf<com.example.data.model.MediaStreamOption>()
+
+          val bestVideoUrl = hdPlay ?: play
+          if (!isPhotoPost && bestVideoUrl != null) {
+            streamOpts +=
+              com.example.data.model.MediaStreamOption(
+                format = com.example.data.model.DownloadFormat.MP4_4K,
+                resolutionTag = "4K Auto",
+                codecInfo = "Enhanced Best",
+                url = bestVideoUrl,
+                sizeBytes = if (hdSize > 0L) hdSize else sdSize,
+                isWatermarkFree = true,
+                isMuxed = true,
+              )
+          }
+          if (!isPhotoPost && hdPlay != null) {
+            streamOpts +=
+              com.example.data.model.MediaStreamOption(
+                format = com.example.data.model.DownloadFormat.MP4_1080P,
+                resolutionTag = "1080p HD",
+                codecInfo = "No WM",
+                url = hdPlay,
+                sizeBytes = hdSize,
+                isWatermarkFree = true,
+                isMuxed = true,
+              )
+            streamOpts +=
+              com.example.data.model.MediaStreamOption(
+                format = com.example.data.model.DownloadFormat.MP4_HD,
+                resolutionTag = "720p HD",
+                codecInfo = "No WM",
+                url = hdPlay,
+                sizeBytes = hdSize,
+                isWatermarkFree = true,
+                isMuxed = true,
+              )
+          }
+          if (!isPhotoPost && play != null && play != hdPlay) {
+            streamOpts +=
+              com.example.data.model.MediaStreamOption(
+                format = com.example.data.model.DownloadFormat.MP4_SD,
+                resolutionTag = "Standard",
+                codecInfo = "MP4",
+                url = play,
+                sizeBytes = sdSize,
+                isWatermarkFree = true,
+                isMuxed = true,
+              )
+          }
+          if (!isPhotoPost && wmPlay != null) {
+            streamOpts +=
+              com.example.data.model.MediaStreamOption(
+                format = com.example.data.model.DownloadFormat.MP4_WATERMARK,
+                resolutionTag = "Original WM",
+                codecInfo = "MP4",
+                url = wmPlay,
+                sizeBytes = sdSize,
+                isWatermarkFree = false,
+                isMuxed = true,
+              )
+          }
+          if (music != null) {
+            streamOpts +=
+              com.example.data.model.MediaStreamOption(
+                format = com.example.data.model.DownloadFormat.MP3_AUDIO,
+                resolutionTag = "MP3",
+                codecInfo = "Audio",
+                url = music,
+                sizeBytes = 0L,
+                isWatermarkFree = true,
+                isMuxed = true,
+              )
+          }
+          val primaryImage = imageList.firstOrNull() ?: bestCover
+          if (primaryImage != null) {
+            streamOpts +=
+              com.example.data.model.MediaStreamOption(
+                format = com.example.data.model.DownloadFormat.IMAGE_HD_ORIGINAL,
+                resolutionTag = "Original HD",
+                codecInfo = if (imageList.size > 1) "${imageList.size} Photos" else "HD Photo",
+                url = primaryImage,
+                sizeBytes = 0L,
+                isWatermarkFree = true,
+                isMuxed = true,
+              )
+          }
+
+          val cleanedTitle =
+            com.example.util.Formatters.cleanMediaTitle(
+              data.optString("title"),
+              fallback = if (isPhotoPost) "TikTok Photo" else "TikTok Video",
+            )
+
+          val resolutionTag =
+            when {
+              isPhotoPost && imageList.size > 1 -> "${imageList.size} HD Photos"
+              isPhotoPost -> "Original HD Photo"
+              hdPlay != null -> "Original HD · 4K Auto"
+              else -> "Original MP4"
+            }
 
           val metadata =
             TikTokMediaMetadata(
               videoId = data.optString("id").ifBlank { System.currentTimeMillis().toString() },
               sourceUrl = canonicalUrl,
-              title = data.optString("title").ifBlank { "TikTok Video" }.trim(),
+              title = cleanedTitle,
               authorName = author?.optString("nickname")?.ifBlank { "Creator" } ?: "Creator",
               authorHandle =
                 author?.optString("unique_id")?.let { if (it.isNotBlank()) "@$it" else "" } ?: "",
               authorAvatarUrl = normalizeMediaUrl(author?.optString("avatar")),
-              coverUrl =
-                normalizeMediaUrl(data.optString("origin_cover"))
-                  ?: normalizeMediaUrl(data.optString("cover")),
+              coverUrl = primaryImage,
               durationSeconds = data.optInt("duration", 0),
-              hdVideoUrl = hdPlay,
-              sdVideoUrl = play,
-              watermarkedVideoUrl = wmPlay,
+              hdVideoUrl = if (isPhotoPost) null else (hdPlay ?: play),
+              sdVideoUrl = if (isPhotoPost) null else play,
+              watermarkedVideoUrl = if (isPhotoPost) null else wmPlay,
               audioUrl = music,
-              hdSizeBytes = data.optLong("hd_size", 0L),
-              sdSizeBytes = data.optLong("size", 0L),
+              hdSizeBytes = hdSize,
+              sdSizeBytes = sdSize,
               audioSizeBytes = 0L,
               musicTitle = musicInfo?.optString("title")?.takeIf { it.isNotBlank() },
               musicAuthor = musicInfo?.optString("author")?.takeIf { it.isNotBlank() },
+              streamOptions = streamOpts,
+              imageUrls = imageList,
+              isPhotoPost = isPhotoPost,
+              originalResolutionLabel = resolutionTag,
             )
 
           Result.success(metadata)

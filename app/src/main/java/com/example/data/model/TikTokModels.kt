@@ -38,8 +38,9 @@ enum class DownloadFormat(
   val extension: String,
   val mimeType: String,
   val isAudio: Boolean,
+  val isImage: Boolean = false,
 ) {
-  MP4_4K("4K Ultra HD", "4K", "2160p", "mp4", "video/mp4", false),
+  MP4_4K("4K Auto Ultra HD", "4K", "2160p", "mp4", "video/mp4", false),
   MP4_2K("2K Quad HD", "2K", "1440p", "mp4", "video/mp4", false),
   MP4_1080P("Full HD 1080p", "1080p", "1080p", "mp4", "video/mp4", false),
   MP4_HD("HD Video", "720p", "720p", "mp4", "video/mp4", false),
@@ -48,6 +49,7 @@ enum class DownloadFormat(
   MP4_WATERMARK("Original MP4", "WM MP4", "Original", "mp4", "video/mp4", false),
   MP3_AUDIO("MP3 Audio", "MP3", "Audio", "mp3", "audio/mpeg", true),
   M4A_AUDIO("M4A Audio", "M4A", "Audio", "m4a", "audio/mp4", true),
+  IMAGE_HD_ORIGINAL("HD Original Image", "HD IMG", "Original", "jpg", "image/jpeg", false, isImage = true),
 }
 
 data class MediaStreamOption(
@@ -94,19 +96,26 @@ data class TikTokMediaMetadata(
   val streamOptions: List<MediaStreamOption> = emptyList(),
   val streamUserAgent: String? = null,
   val streamHeaders: Map<String, String> = emptyMap(),
+  val imageUrls: List<String> = emptyList(),
+  val isPhotoPost: Boolean = false,
+  val originalResolutionLabel: String = "",
 ) {
+  val primaryHdImageUrl: String?
+    get() = imageUrls.firstOrNull { it.isNotBlank() } ?: coverUrl?.takeIf { it.isNotBlank() }
+
   val isWatermarkFreeAvailable: Boolean
     get() =
       !hdVideoUrl.isNullOrBlank() ||
         !sdVideoUrl.isNullOrBlank() ||
-        streamOptions.any { !it.format.isAudio && it.isWatermarkFree }
+        imageUrls.isNotEmpty() ||
+        streamOptions.any { !it.format.isAudio && !it.format.isImage && it.isWatermarkFree }
 
   val previewStreamUrl: String?
     get() =
-      streamOptions.firstOrNull { !it.format.isAudio && it.isMuxed && it.url.isNotBlank() }?.url
+      streamOptions.firstOrNull { !it.format.isAudio && !it.format.isImage && it.isMuxed && it.url.isNotBlank() }?.url
         ?: sdVideoUrl?.takeIf { it.isNotBlank() }
         ?: hdVideoUrl?.takeIf { it.isNotBlank() }
-        ?: streamOptions.firstOrNull { !it.format.isAudio && it.url.isNotBlank() }?.url
+        ?: streamOptions.firstOrNull { !it.format.isAudio && !it.format.isImage && it.url.isNotBlank() }?.url
         ?: watermarkedVideoUrl?.takeIf { it.isNotBlank() }
 
   fun userAgentFor(targetUrl: String?): String? {
@@ -122,18 +131,19 @@ data class TikTokMediaMetadata(
     val optionMatch = streamOptions.firstOrNull { it.format == format && it.url.isNotBlank() }
     if (optionMatch != null) return optionMatch.url
     return when (format) {
+      DownloadFormat.IMAGE_HD_ORIGINAL -> primaryHdImageUrl
       DownloadFormat.MP4_4K,
       DownloadFormat.MP4_2K,
       DownloadFormat.MP4_1080P,
       DownloadFormat.MP4_HD ->
         hdVideoUrl
-          ?: streamOptions.firstOrNull { !it.format.isAudio }?.url
+          ?: streamOptions.firstOrNull { !it.format.isAudio && !it.format.isImage }?.url
           ?: sdVideoUrl
           ?: watermarkedVideoUrl
       DownloadFormat.MP4_480P,
       DownloadFormat.MP4_SD ->
         sdVideoUrl
-          ?: streamOptions.lastOrNull { !it.format.isAudio }?.url
+          ?: streamOptions.lastOrNull { !it.format.isAudio && !it.format.isImage }?.url
           ?: hdVideoUrl
           ?: watermarkedVideoUrl
       DownloadFormat.MP4_WATERMARK -> watermarkedVideoUrl ?: sdVideoUrl ?: hdVideoUrl
@@ -147,6 +157,7 @@ data class TikTokMediaMetadata(
     val optionMatch = streamOptions.firstOrNull { it.format == format }
     if (optionMatch != null && optionMatch.sizeBytes > 0L) return optionMatch.sizeBytes
     return when (format) {
+      DownloadFormat.IMAGE_HD_ORIGINAL -> 0L
       DownloadFormat.MP4_4K,
       DownloadFormat.MP4_2K,
       DownloadFormat.MP4_1080P,
@@ -161,19 +172,38 @@ data class TikTokMediaMetadata(
 
   fun resolvedStreamOptions(preferWatermarkFree: Boolean): List<MediaStreamOption> {
     if (streamOptions.isNotEmpty()) {
-      return if (preferWatermarkFree) {
-        val noWm = streamOptions.filter { it.isWatermarkFree || it.format.isAudio }
-        noWm.ifEmpty { streamOptions }
+      val filtered =
+        if (preferWatermarkFree) {
+          val noWm = streamOptions.filter { it.isWatermarkFree || it.format.isAudio || it.format.isImage }
+          noWm.ifEmpty { streamOptions }
+        } else {
+          streamOptions
+        }
+      return if (filtered.none { it.format.isImage } && !primaryHdImageUrl.isNullOrBlank()) {
+        filtered +
+          MediaStreamOption(
+            format = DownloadFormat.IMAGE_HD_ORIGINAL,
+            resolutionTag = "Original HD",
+            codecInfo = if (imageUrls.size > 1) "${imageUrls.size} Photos" else "HD Photo",
+            url = primaryHdImageUrl!!,
+            sizeBytes = 0L,
+            isWatermarkFree = true,
+          )
       } else {
-        streamOptions
+        filtered
       }
     }
     return availableFormats(preferWatermarkFree).mapNotNull { fmt ->
       val url = urlFor(fmt) ?: return@mapNotNull null
       MediaStreamOption(
         format = fmt,
-        resolutionTag = fmt.resolutionLabel,
-        codecInfo = if (fmt.isAudio) fmt.shortTag else "MP4",
+        resolutionTag = if (fmt.isImage) "Original HD" else fmt.resolutionLabel,
+        codecInfo =
+          when {
+            fmt.isImage -> if (imageUrls.size > 1) "${imageUrls.size} Photos" else "HD Photo"
+            fmt.isAudio -> fmt.shortTag
+            else -> "MP4"
+          },
         url = url,
         sizeBytes = estimatedSizeFor(fmt),
         isWatermarkFree = fmt != DownloadFormat.MP4_WATERMARK,
@@ -185,16 +215,22 @@ data class TikTokMediaMetadata(
     if (streamOptions.isNotEmpty()) {
       val list =
         streamOptions
-          .filter { if (preferWatermarkFree) it.isWatermarkFree || it.format.isAudio else true }
+          .filter { if (preferWatermarkFree) it.isWatermarkFree || it.format.isAudio || it.format.isImage else true }
           .map { it.format }
-          .distinct()
-      if (list.isNotEmpty()) return list
+          .toMutableList()
+      if (!primaryHdImageUrl.isNullOrBlank() && DownloadFormat.IMAGE_HD_ORIGINAL !in list) {
+        list += DownloadFormat.IMAGE_HD_ORIGINAL
+      }
+      if (list.isNotEmpty()) return list.distinct()
     }
     val list = mutableListOf<DownloadFormat>()
+    if (isPhotoPost && !primaryHdImageUrl.isNullOrBlank()) {
+      list += DownloadFormat.IMAGE_HD_ORIGINAL
+    }
     if (preferWatermarkFree) {
       if (!hdVideoUrl.isNullOrBlank()) list += DownloadFormat.MP4_HD
       if (!sdVideoUrl.isNullOrBlank() && sdVideoUrl != hdVideoUrl) list += DownloadFormat.MP4_SD
-      if (list.isEmpty() && !watermarkedVideoUrl.isNullOrBlank()) {
+      if (list.none { !it.isAudio && !it.isImage } && !watermarkedVideoUrl.isNullOrBlank()) {
         list += DownloadFormat.MP4_WATERMARK
       }
     } else {
@@ -203,6 +239,9 @@ data class TikTokMediaMetadata(
       if (!sdVideoUrl.isNullOrBlank()) list += DownloadFormat.MP4_SD
     }
     if (!audioUrl.isNullOrBlank()) list += DownloadFormat.MP3_AUDIO
+    if (!primaryHdImageUrl.isNullOrBlank() && DownloadFormat.IMAGE_HD_ORIGINAL !in list) {
+      list += DownloadFormat.IMAGE_HD_ORIGINAL
+    }
     return list.distinct()
   }
 }
