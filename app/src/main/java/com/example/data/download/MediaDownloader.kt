@@ -22,12 +22,13 @@ import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.flowOn
 import okhttp3.ConnectionPool
 import okhttp3.Dispatcher
@@ -78,7 +79,7 @@ class MediaDownloader(
     streamUrlOverride: String? = null,
     downloadLocation: DownloadLocation = DownloadLocation.MOVIES_MUSIC,
   ): Flow<DownloadStreamState> =
-    flow {
+    channelFlow {
       val targetUrl =
         when {
           !streamUrlOverride.isNullOrBlank() -> streamUrlOverride
@@ -88,23 +89,23 @@ class MediaDownloader(
         }
 
       if (targetUrl.isNullOrBlank()) {
-        emit(
+        send(
           DownloadStreamState.Failed(
             message = "Selected format (${format.shortTag}) is unavailable for this video.",
             format = format,
           )
         )
-        return@flow
+        return@channelFlow
       }
 
       if (targetUrl.contains(".m3u8", ignoreCase = true)) {
-        emit(
+        send(
           DownloadStreamState.Failed(
             message = "This video is available as an HLS stream only. Use the built-in preview player to stream it directly.",
             format = format,
           )
         )
-        return@flow
+        return@channelFlow
       }
 
       val safeAuthor =
@@ -144,7 +145,7 @@ class MediaDownloader(
             userAgent = requestUserAgent,
             extraHeaders = extraHeaders,
             onProgress = { dl, total, speed, progress ->
-              emit(
+              trySend(
                 DownloadStreamState.Downloading(
                   downloadedBytes = dl,
                   totalBytes = total,
@@ -166,7 +167,7 @@ class MediaDownloader(
             userAgent = requestUserAgent,
             extraHeaders = extraHeaders,
             onProgress = { dl, total, speed, progress ->
-              emit(
+              trySend(
                 DownloadStreamState.Downloading(
                   downloadedBytes = dl,
                   totalBytes = total,
@@ -181,7 +182,7 @@ class MediaDownloader(
         }
 
         val finalSize = tempFile.length().coerceAtLeast(1L)
-        emit(
+        send(
           DownloadStreamState.Downloading(
             downloadedBytes = finalSize,
             totalBytes = finalSize,
@@ -192,9 +193,9 @@ class MediaDownloader(
           )
         )
 
-        emit(DownloadStreamState.Saving(format))
+        send(DownloadStreamState.Saving(format))
         val savedUri = persistToMediaStore(tempFile, fileName, format, downloadLocation)
-        emit(
+        send(
           DownloadStreamState.Completed(
             mediaUri = savedUri.toString(),
             fileName = fileName,
@@ -212,7 +213,7 @@ class MediaDownloader(
         if (!preservePartOnCancel && tempFile.exists()) {
           tempFile.delete()
         }
-        emit(
+        trySend(
           DownloadStreamState.Failed(
             message = e.message ?: "Connection interrupted during download.",
             format = format,
@@ -222,7 +223,7 @@ class MediaDownloader(
         if (!preservePartOnCancel && tempFile.exists()) {
           tempFile.delete()
         }
-        emit(
+        trySend(
           DownloadStreamState.Failed(
             message = e.message ?: "Unable to save downloaded media.",
             format = format,
@@ -246,16 +247,41 @@ class MediaDownloader(
     userAgent: String,
     extraHeaders: Map<String, String>,
   ): ProbeInfo {
-    return try {
+    try {
       val builder = Request.Builder().url(url).head().header("User-Agent", userAgent)
       extraHeaders.forEach { (k, v) -> if (!k.equals("User-Agent", ignoreCase = true)) builder.header(k, v) }
       client.newCall(builder.build()).execute().use { resp ->
-        if (!resp.isSuccessful) {
-          return ProbeInfo(contentLength = 0L, supportsByteRanges = false)
+        if (resp.isSuccessful) {
+          val len = resp.header("Content-Length")?.toLongOrNull() ?: 0L
+          val acceptRanges = resp.header("Accept-Ranges")?.equals("bytes", ignoreCase = true) == true
+          if (len > 0L) {
+            return ProbeInfo(contentLength = len, supportsByteRanges = acceptRanges)
+          }
         }
-        val len = resp.header("Content-Length")?.toLongOrNull() ?: 0L
-        val acceptRanges = resp.header("Accept-Ranges")?.equals("bytes", ignoreCase = true) == true
-        ProbeInfo(contentLength = len, supportsByteRanges = acceptRanges && len > 0L)
+      }
+    } catch (_: Exception) {
+      // Fall through to 1-byte Range GET probe
+    }
+
+    return try {
+      val builder =
+        Request.Builder()
+          .url(url)
+          .get()
+          .header("User-Agent", userAgent)
+          .header("Range", "bytes=0-0")
+      extraHeaders.forEach { (k, v) -> if (!k.equals("User-Agent", ignoreCase = true)) builder.header(k, v) }
+      client.newCall(builder.build()).execute().use { resp ->
+        if (resp.code == 206) {
+          val total =
+            resp.header("Content-Range")?.substringAfter('/', "")?.trim()?.toLongOrNull() ?: 0L
+          ProbeInfo(contentLength = total, supportsByteRanges = total > 0L)
+        } else if (resp.isSuccessful) {
+          val len = resp.header("Content-Length")?.toLongOrNull() ?: 0L
+          ProbeInfo(contentLength = len, supportsByteRanges = false)
+        } else {
+          ProbeInfo(contentLength = 0L, supportsByteRanges = false)
+        }
       }
     } catch (_: Exception) {
       ProbeInfo(contentLength = 0L, supportsByteRanges = false)
@@ -342,8 +368,11 @@ class MediaDownloader(
             }
           }
 
-        workers.awaitAll()
-        monitorJob.cancel()
+        try {
+          workers.awaitAll()
+        } finally {
+          monitorJob.cancelAndJoin()
+        }
       }
 
       // Merge segments cleanly into destFile
@@ -380,23 +409,44 @@ class MediaDownloader(
       return
     }
 
-    val requestBuilder = Request.Builder().url(url).header("User-Agent", userAgent)
-    extraHeaders.forEach { (k, v) ->
-      if (!k.equals("User-Agent", ignoreCase = true)) requestBuilder.header(k, v)
-    }
-    if (existingBytes > 0L && supportsRanges) {
-      requestBuilder.header("Range", "bytes=$existingBytes-")
-    } else if (destFile.exists()) {
-      destFile.delete()
+    val buildReq: (Boolean) -> Request = { forceRangeFromZero ->
+      val requestBuilder =
+        Request.Builder()
+          .url(url)
+          .header("User-Agent", userAgent)
+          .header("Accept-Encoding", "identity")
+      extraHeaders.forEach { (k, v) ->
+        if (!k.equals("User-Agent", ignoreCase = true) && !k.equals("Accept-Encoding", ignoreCase = true)) {
+          requestBuilder.header(k, v)
+        }
+      }
+      if (existingBytes > 0L && supportsRanges) {
+        requestBuilder.header("Range", "bytes=$existingBytes-")
+      } else {
+        if (destFile.exists()) destFile.delete()
+        if (forceRangeFromZero) {
+          requestBuilder.header("Range", "bytes=0-")
+        }
+      }
+      requestBuilder.build()
     }
 
-    client.newCall(requestBuilder.build()).execute().use { response ->
-      if (!response.isSuccessful && response.code != 206) {
-        throw IOException("Download failed (HTTP ${response.code}).")
+    var response = client.newCall(buildReq(false)).execute()
+    if (response.code == 403 && existingBytes == 0L) {
+      response.close()
+      response = client.newCall(buildReq(true)).execute()
+    }
+
+    response.use { resp ->
+      if (!resp.isSuccessful && resp.code != 206) {
+        val hint =
+          if (resp.code == 403) "Download blocked (HTTP 403). Re-analyze the link or try another resolution."
+          else "Download failed (HTTP ${resp.code})."
+        throw IOException(hint)
       }
 
-      val isPartialResume = response.code == 206 && existingBytes > 0L
-      val body = response.body ?: throw IOException("Empty media stream received.")
+      val isPartialResume = resp.code == 206 && existingBytes > 0L
+      val body = resp.body ?: throw IOException("Empty media stream received.")
       val remainingLen = body.contentLength().takeIf { it > 0L } ?: 0L
       val totalLength =
         when {

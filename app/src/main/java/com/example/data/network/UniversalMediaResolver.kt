@@ -826,17 +826,22 @@ class UniversalMediaResolver(
           streamHeaders = streamHeaders,
         )
       if (parsed != null) {
-        val hasDirectMp4 = parsed.streamOptions.any { !it.url.contains(".m3u8") }
+        val testUrl =
+          parsed.streamOptions.firstOrNull { !it.format.isAudio && it.isMuxed && !it.url.contains(".m3u8") }?.url
+            ?: parsed.streamOptions.firstOrNull { !it.url.contains(".m3u8") }?.url
+        val hasDirectMp4 = testUrl != null
+        val reachable =
+          if (testUrl != null) isStreamReachable(testUrl, profile.userAgent, streamHeaders)
+          else false
         val hasMuxed = parsed.streamOptions.any { !it.format.isAudio && it.isMuxed }
-        if (hasMuxed || (hasDirectMp4 && profile.clientName == "ANDROID_VR")) {
+        if (reachable && (hasMuxed || (hasDirectMp4 && profile.clientName == "ANDROID_VR"))) {
           return Result.success(parsed)
         }
-        if (hasDirectMp4) {
-          // Keep as best candidate while still checking if another client gives muxed audio+video
+        if (reachable && hasDirectMp4) {
           if (hlsFallback == null || parsed.streamOptions.size > hlsFallback.streamOptions.size) {
             hlsFallback = parsed
           }
-        } else if (hlsFallback == null && parsed.streamOptions.isNotEmpty()) {
+        } else if (!hasDirectMp4 && hlsFallback == null && parsed.streamOptions.isNotEmpty()) {
           hlsFallback = parsed
         }
         title = parsed.title
@@ -846,7 +851,7 @@ class UniversalMediaResolver(
       }
     }
 
-    // Prefer returning any working direct MP4 or HLS stream before falling back to HTML/third-party hosts
+    // Prefer returning any verified direct MP4 or HLS stream before falling back to HTML/third-party hosts
     hlsFallback?.let { return Result.success(it) }
 
     // 2. Direct YouTube Watch Page HTML (ytInitialPlayerResponse)
@@ -1507,6 +1512,34 @@ class UniversalMediaResolver(
       }
     } catch (_: Exception) {
       0L
+    }
+  }
+
+  private fun isStreamReachable(
+    url: String,
+    userAgent: String,
+    extraHeaders: Map<String, String>,
+  ): Boolean {
+    return try {
+      val probeClient =
+        client.newBuilder()
+          .connectTimeout(5, TimeUnit.SECONDS)
+          .readTimeout(5, TimeUnit.SECONDS)
+          .build()
+      val builder =
+        Request.Builder()
+          .url(url)
+          .get()
+          .header("User-Agent", userAgent)
+          .header("Range", "bytes=0-0")
+      extraHeaders.forEach { (k, v) ->
+        if (!k.equals("User-Agent", ignoreCase = true)) builder.header(k, v)
+      }
+      probeClient.newCall(builder.build()).execute().use { resp ->
+        resp.code in 200..206 || resp.code == 302 || resp.code == 303
+      }
+    } catch (_: Exception) {
+      false
     }
   }
 
