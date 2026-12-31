@@ -1,34 +1,45 @@
 package com.example.ui.components
 
 import android.net.Uri
+import android.view.Gravity
 import android.view.TextureView
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import androidx.annotation.OptIn
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
+import androidx.compose.material.icons.automirrored.rounded.VolumeOff
+import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.Cancel
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ErrorOutline
@@ -38,10 +49,14 @@ import androidx.compose.material.icons.rounded.FullscreenExit
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material.icons.rounded.RepeatOne
 import androidx.compose.material.icons.rounded.Replay10
 import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.SkipNext
+import androidx.compose.material.icons.rounded.SkipPrevious
+import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -54,6 +69,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -77,17 +94,14 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
+import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
+import androidx.media3.common.VideoSize
 import androidx.media3.common.util.UnstableApi
-import androidx.media3.datasource.DefaultDataSource
-import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.datasource.HttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
-import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.ui.AspectRatioFrameLayout
-import androidx.media3.ui.PlayerView
 import coil.compose.AsyncImage
 import com.example.ui.theme.ErrorCrimson
 import com.example.ui.theme.JetBrainsMonoFamily
@@ -96,46 +110,9 @@ import com.example.ui.theme.YodaTheme
 import com.example.util.Formatters
 import kotlinx.coroutines.delay
 
-@OptIn(UnstableApi::class)
-private fun buildConfiguredExoPlayer(
-  context: android.content.Context,
-  userAgent: String?,
-  httpHeaders: Map<String, String>,
-): ExoPlayer {
-  val effectiveUa =
-    userAgent?.takeIf { it.isNotBlank() }
-      ?: "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
-  val cleanedHeaders =
-    httpHeaders.filterKeys { !it.equals("User-Agent", ignoreCase = true) }
-  val httpFactory =
-    DefaultHttpDataSource.Factory()
-      .setUserAgent(effectiveUa)
-      .setAllowCrossProtocolRedirects(true)
-      .setConnectTimeoutMs(15_000)
-      .setReadTimeoutMs(25_000)
-      .apply {
-        if (cleanedHeaders.isNotEmpty()) {
-          setDefaultRequestProperties(cleanedHeaders)
-        }
-      }
-  val dataSourceFactory = DefaultDataSource.Factory(context, httpFactory)
-  return ExoPlayer.Builder(context)
-    .setMediaSourceFactory(DefaultMediaSourceFactory(dataSourceFactory))
-    .build()
-}
-
-private fun stopAndReleaseSafe(player: ExoPlayer?) {
-  if (player == null) return
-  runCatching {
-    player.playWhenReady = false
-    player.stop()
-    player.clearMediaItems()
-  }
-}
-
 /**
- * Safe inline Media3 player using a TextureView-backed PlayerView with explicit Cancel button
- * so users can stop streaming immediately.
+ * Clean inline Media3 preview player using a standalone [AspectRatioFrameLayout] + [TextureView]
+ * (no PlayerView surface collision) with decoder fallback, Retry, and Cancel pill.
  */
 @OptIn(UnstableApi::class)
 @Composable
@@ -151,20 +128,21 @@ fun Media3PreviewPlayer(
   val lifecycleOwner = LocalLifecycleOwner.current
   val tokens = YodaTheme.glass
   var isBuffering by remember { mutableStateOf(true) }
+  var isPlaying by remember { mutableStateOf(autoPlay) }
+  var videoAspect by remember { mutableFloatStateOf(16f / 9f) }
   var errorText by remember { mutableStateOf<String?>(null) }
   var retryTrigger by remember { mutableLongStateOf(0L) }
 
   val exoPlayer =
     remember(context, userAgent, httpHeaders) {
       runCatching {
-        buildConfiguredExoPlayer(context, userAgent, httpHeaders).apply {
-          repeatMode = Player.REPEAT_MODE_ONE
-        }
+        buildRobustExoPlayer(context, isAudio = false, userAgent = userAgent, httpHeaders = httpHeaders)
+          .apply { repeatMode = Player.REPEAT_MODE_ONE }
       }.getOrNull()
     }
 
   val cancelPreview: () -> Unit = {
-    stopAndReleaseSafe(exoPlayer)
+    stopExoPlayerSafe(exoPlayer)
     onCancel?.invoke()
   }
 
@@ -173,13 +151,12 @@ fun Media3PreviewPlayer(
     isBuffering = true
     errorText = null
     runCatching {
-      val mediaItem = MediaItem.fromUri(Uri.parse(mediaUrl))
-      player.setMediaItem(mediaItem)
+      player.setMediaItem(buildMediaItemWithMime(mediaUrl, null))
       player.prepare()
       player.playWhenReady = autoPlay
     }.onFailure { err ->
       isBuffering = false
-      errorText = err.message ?: "Unable to open media stream."
+      errorText = err.message ?: "Unable to open preview stream."
     }
   }
 
@@ -191,18 +168,27 @@ fun Media3PreviewPlayer(
           isBuffering = playbackState == Player.STATE_BUFFERING
         }
 
+        override fun onIsPlayingChanged(playing: Boolean) {
+          isPlaying = playing
+        }
+
+        override fun onVideoSizeChanged(videoSize: VideoSize) {
+          if (videoSize.width > 0 && videoSize.height > 0) {
+            val ratio = (videoSize.width.toFloat() * videoSize.pixelWidthHeightRatio) / videoSize.height.toFloat()
+            if (ratio.isFinite() && ratio in 0.2f..5f) {
+              videoAspect = ratio
+            }
+          }
+        }
+
         override fun onPlayerError(error: PlaybackException) {
           isBuffering = false
           val cause = error.cause
           errorText =
             when (cause) {
               is HttpDataSource.InvalidResponseCodeException ->
-                if (cause.responseCode == 403 || cause.responseCode == 410) {
-                  "Stream link expired or blocked (HTTP ${cause.responseCode}). Try downloading or re-analyzing."
-                } else {
-                  "Stream server error (HTTP ${cause.responseCode})."
-                }
-              else -> "Playback unavailable (${error.errorCodeName}). Tap Retry to reconnect."
+                "Stream blocked or expired (HTTP ${cause.responseCode}). Try downloading or re-analyzing."
+              else -> "Preview unavailable (${error.errorCodeName}). Tap Retry."
             }
         }
       }
@@ -224,7 +210,21 @@ fun Media3PreviewPlayer(
     }
   }
 
-  Box(modifier = modifier.background(ObsidianBg), contentAlignment = Alignment.Center) {
+  Box(
+    modifier =
+      modifier
+        .background(ObsidianBg)
+        .clickable(
+          interactionSource = remember { MutableInteractionSource() },
+          indication = null,
+          enabled = exoPlayer != null && errorText == null,
+        ) {
+          exoPlayer?.let { p ->
+            runCatching { if (p.isPlaying) p.pause() else p.play() }
+          }
+        },
+    contentAlignment = Alignment.Center,
+  ) {
     if (exoPlayer == null || errorText != null) {
       Column(
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -247,71 +247,28 @@ fun Media3PreviewPlayer(
         )
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
           if (exoPlayer != null) {
-            GlassActionChip(
+            PlayerSolidPillButton(
               text = "Retry",
+              backgroundColor = tokens.accentPrimary,
+              contentColor = if (tokens.isDark) Color.Black else Color.White,
               onClick = { retryTrigger++ },
-              accentColor = tokens.accentPrimary,
             )
           }
           if (onCancel != null) {
-            GlassActionChip(
+            PlayerSolidPillButton(
               text = "Cancel",
+              backgroundColor = ErrorCrimson,
+              contentColor = Color.White,
               onClick = cancelPreview,
-              accentColor = ErrorCrimson,
             )
           }
         }
       }
     } else {
-      AndroidView(
-        factory = { ctx ->
-          val container = FrameLayout(ctx).apply {
-            layoutParams =
-              ViewGroup.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.MATCH_PARENT,
-              )
-          }
-          val playerView =
-            PlayerView(ctx).apply {
-              player = exoPlayer
-              useController = true
-              resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
-              setShowNextButton(false)
-              setShowPreviousButton(false)
-              setShutterBackgroundColor(android.graphics.Color.BLACK)
-              layoutParams =
-                FrameLayout.LayoutParams(
-                  ViewGroup.LayoutParams.MATCH_PARENT,
-                  ViewGroup.LayoutParams.MATCH_PARENT,
-                )
-            }
-          runCatching {
-            val tv = TextureView(ctx)
-            tv.layoutParams =
-              FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.MATCH_PARENT,
-              )
-            exoPlayer.setVideoTextureView(tv)
-            playerView.videoSurfaceView?.let { surface ->
-              if (surface !== tv) {
-                playerView
-                  .findViewById<FrameLayout>(androidx.media3.ui.R.id.exo_content_frame)
-                  ?.apply {
-                    removeAllViews()
-                    addView(tv)
-                  }
-              }
-            }
-          }
-          container.addView(playerView)
-          container
-        },
-        update = { container ->
-          val pv = container.getChildAt(0) as? PlayerView
-          pv?.player = exoPlayer
-        },
+      PureExoTextureView(
+        exoPlayer = exoPlayer,
+        aspectRatio = videoAspect,
+        keepScreenOn = isPlaying,
         modifier = Modifier.fillMaxSize(),
       )
 
@@ -326,17 +283,33 @@ fun Media3PreviewPlayer(
             modifier = Modifier.size(36.dp),
           )
           if (onCancel != null) {
-            GlassActionChip(
+            PlayerSolidPillButton(
               text = "Cancel",
+              backgroundColor = ErrorCrimson,
+              contentColor = Color.White,
               onClick = cancelPreview,
-              accentColor = ErrorCrimson,
             )
           }
+        }
+      } else if (!isPlaying) {
+        Box(
+          modifier =
+            Modifier.size(48.dp)
+              .clip(CircleShape)
+              .background(Color.Black.copy(alpha = 0.62f))
+              .border(1.dp, Color.White.copy(alpha = 0.7f), CircleShape),
+          contentAlignment = Alignment.Center,
+        ) {
+          Icon(
+            imageVector = Icons.Rounded.PlayArrow,
+            contentDescription = "Resume preview",
+            tint = Color.White,
+            modifier = Modifier.size(28.dp),
+          )
         }
       }
     }
 
-    // Persistent top-right Cancel pill for inline preview
     if (onCancel != null && errorText == null) {
       Row(
         modifier =
@@ -344,8 +317,8 @@ fun Media3PreviewPlayer(
             .padding(6.dp)
             .minimumInteractiveComponentSize()
             .clip(RoundedCornerShape(999.dp))
-            .background(Color.Black.copy(alpha = 0.68f))
-            .border(1.dp, Color.White.copy(alpha = 0.45f), RoundedCornerShape(999.dp))
+            .background(Color.Black.copy(alpha = 0.74f))
+            .border(1.dp, Color.White.copy(alpha = 0.5f), RoundedCornerShape(999.dp))
             .clickable(onClick = cancelPreview)
             .padding(horizontal = 10.dp, vertical = 6.dp)
             .testTag("inline_preview_cancel_button"),
@@ -369,9 +342,64 @@ fun Media3PreviewPlayer(
   }
 }
 
+@OptIn(UnstableApi::class)
+@Composable
+private fun PureExoTextureView(
+  exoPlayer: ExoPlayer,
+  aspectRatio: Float,
+  keepScreenOn: Boolean,
+  modifier: Modifier = Modifier,
+) {
+  AndroidView(
+    factory = { ctx ->
+      val frame =
+        AspectRatioFrameLayout(ctx).apply {
+          layoutParams =
+            ViewGroup.LayoutParams(
+              ViewGroup.LayoutParams.MATCH_PARENT,
+              ViewGroup.LayoutParams.MATCH_PARENT,
+            )
+          resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
+          setAspectRatio(aspectRatio.coerceIn(0.25f, 4f))
+        }
+      val textureView =
+        TextureView(ctx).apply {
+          layoutParams =
+            FrameLayout.LayoutParams(
+              ViewGroup.LayoutParams.MATCH_PARENT,
+              ViewGroup.LayoutParams.MATCH_PARENT,
+              Gravity.CENTER,
+            )
+          this.keepScreenOn = keepScreenOn
+        }
+      frame.addView(textureView)
+      exoPlayer.setVideoTextureView(textureView)
+      frame
+    },
+    update = { frame ->
+      frame.setAspectRatio(aspectRatio.coerceIn(0.25f, 4f))
+      val tv = frame.getChildAt(0) as? TextureView
+      tv?.keepScreenOn = keepScreenOn
+      if (tv != null) {
+        runCatching { exoPlayer.setVideoTextureView(tv) }
+      }
+    },
+    onRelease = { frame ->
+      val tv = frame.getChildAt(0) as? TextureView
+      if (tv != null) {
+        runCatching { exoPlayer.clearVideoTextureView(tv) }
+      }
+    },
+    modifier = modifier,
+  )
+}
+
 /**
- * Full-featured Built-In Media Player Dialog for opening downloaded TikTok videos/audio or
- * device storage media picked via SAF, with an explicit Cancel / Stop & Close action.
+ * Full-featured Dual-Engine Built-In Media Player Dialog:
+ * - Primary: Media3 ExoPlayer with clean TextureView + decoder fallback + real aspect ratio
+ * - Automatic Fallback: Native Android MediaPlayer for device/vendor codecs (HEVC/ByteVC1/MIUI)
+ * - Controls: Play/Pause (also tap video), Prev/Next, ±10s seek, Speed (0.5×–2×), Mute, Loop,
+ *   Fullscreen, Share, External App, Retry, and high-contrast Cancel button.
  */
 @OptIn(UnstableApi::class)
 @Composable
@@ -381,6 +409,10 @@ fun BuiltInMediaPlayerDialog(
   isAudio: Boolean,
   coverUrl: String?,
   formatLabel: String,
+  mimeTypeHint: String = if (isAudio) "audio/*" else "video/mp4",
+  playlistBadge: String? = null,
+  onPrevious: (() -> Unit)? = null,
+  onNext: (() -> Unit)? = null,
   onClose: () -> Unit,
   onOpenExternal: () -> Unit,
   onShare: () -> Unit,
@@ -392,77 +424,211 @@ fun BuiltInMediaPlayerDialog(
   val tokens = YodaTheme.glass
 
   var isFullscreen by remember { mutableStateOf(false) }
-  var isBuffering by remember { mutableStateOf(true) }
-  var isPlaying by remember { mutableStateOf(false) }
+  var isBuffering by remember(mediaUri) { mutableStateOf(true) }
+  var isPlaying by remember(mediaUri) { mutableStateOf(false) }
+  var isMuted by remember { mutableStateOf(false) }
   var repeatOne by remember { mutableStateOf(false) }
-  var currentPosMs by remember { mutableLongStateOf(0L) }
-  var durationMs by remember { mutableLongStateOf(0L) }
-  var playbackError by remember { mutableStateOf<String?>(null) }
+  var speedIndex by remember { mutableIntStateOf(2) } // 1.0x default
+  val playbackSpeed = PLAYBACK_SPEEDS[speedIndex]
+
+  var currentPosMs by remember(mediaUri) { mutableLongStateOf(0L) }
+  var durationMs by remember(mediaUri) { mutableLongStateOf(0L) }
+  var isUserScrubbing by remember { mutableStateOf(false) }
+  var scrubFraction by remember { mutableFloatStateOf(0f) }
+
+  var videoAspect by remember(mediaUri) { mutableFloatStateOf(if (isAudio) 16f / 10f else 9f / 16f) }
+  var useNativeEngine by remember(mediaUri) { mutableStateOf(false) }
+  var nativePlayRequested by remember(mediaUri) { mutableStateOf(true) }
+  var nativeSeekRequestMs by remember(mediaUri) { mutableStateOf<Long?>(null) }
+
+  var playbackError by remember(mediaUri) { mutableStateOf<String?>(null) }
+  var retryCounter by remember(mediaUri) { mutableLongStateOf(0L) }
+  var showTapBadge by remember { mutableStateOf(false) }
+
+  val effectiveMime =
+    remember(mediaUri, mimeTypeHint) {
+      resolveEffectiveMimeType(context, mediaUri, mimeTypeHint)
+    }
 
   val exoPlayer =
-    remember(context, userAgent, httpHeaders) {
+    remember(context, isAudio, userAgent, httpHeaders, retryCounter) {
       runCatching {
-        buildConfiguredExoPlayer(context, userAgent, httpHeaders)
+        buildRobustExoPlayer(context, isAudio = isAudio, userAgent = userAgent, httpHeaders = httpHeaders)
       }.getOrNull()
     }
 
   val cancelAndClose: () -> Unit = {
-    stopAndReleaseSafe(exoPlayer)
+    stopExoPlayerSafe(exoPlayer)
+    nativePlayRequested = false
     onClose()
   }
 
-  LaunchedEffect(mediaUri, exoPlayer) {
-    val player = exoPlayer ?: return@LaunchedEffect
-    isBuffering = true
-    playbackError = null
-    runCatching {
-      player.setMediaItem(MediaItem.fromUri(Uri.parse(mediaUri)))
-      player.prepare()
-      player.playWhenReady = true
-    }.onFailure { err ->
-      isBuffering = false
-      playbackError = err.message ?: "Unable to open this file."
+  val togglePlayPause: () -> Unit = {
+    if (useNativeEngine) {
+      nativePlayRequested = !nativePlayRequested
+      showTapBadge = true
+    } else {
+      exoPlayer?.let { player ->
+        runCatching {
+          if (player.isPlaying) {
+            player.pause()
+          } else {
+            if (player.playbackState == Player.STATE_ENDED) {
+              player.seekTo(0L)
+            }
+            player.play()
+          }
+          showTapBadge = true
+        }
+      }
     }
   }
 
+  val seekToMs: (Long) -> Unit = { targetMs ->
+    val clamped = if (durationMs > 0L) targetMs.coerceIn(0L, durationMs) else targetMs.coerceAtLeast(0L)
+    currentPosMs = clamped
+    if (useNativeEngine) {
+      nativeSeekRequestMs = clamped
+    } else {
+      runCatching { exoPlayer?.seekTo(clamped) }
+    }
+  }
+
+  // Brief play/pause overlay indicator after tapping viewport
+  LaunchedEffect(showTapBadge, isPlaying) {
+    if (showTapBadge) {
+      delay(650L)
+      showTapBadge = false
+    }
+  }
+
+  // Prepare Media3 ExoPlayer when active
+  LaunchedEffect(mediaUri, exoPlayer, useNativeEngine, retryCounter) {
+    if (useNativeEngine) {
+      stopExoPlayerSafe(exoPlayer)
+      return@LaunchedEffect
+    }
+    val player = exoPlayer ?: run {
+      if (isLocalMediaUri(mediaUri)) {
+        useNativeEngine = true
+      } else {
+        playbackError = "Media engine unavailable on this device."
+        isBuffering = false
+      }
+      return@LaunchedEffect
+    }
+
+    isBuffering = true
+    playbackError = null
+    runCatching {
+      val item = buildMediaItemWithMime(mediaUri, effectiveMime)
+      player.setMediaItem(item)
+      player.volume = if (isMuted) 0f else 1f
+      player.playbackParameters = PlaybackParameters(playbackSpeed)
+      player.repeatMode = if (repeatOne) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
+      player.prepare()
+      player.playWhenReady = true
+    }.onFailure { err ->
+      if (isLocalMediaUri(mediaUri) && doesLocalUriExist(context, mediaUri)) {
+        useNativeEngine = true
+      } else {
+        isBuffering = false
+        playbackError =
+          if (!doesLocalUriExist(context, mediaUri)) {
+            "File not found on device. It may have been moved or deleted."
+          } else {
+            err.message ?: "Unable to open media file."
+          }
+      }
+    }
+  }
+
+  // Sync ExoPlayer controls
   LaunchedEffect(repeatOne, exoPlayer) {
     exoPlayer?.repeatMode = if (repeatOne) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
   }
 
-  LaunchedEffect(exoPlayer) {
+  LaunchedEffect(isMuted, exoPlayer) {
+    exoPlayer?.volume = if (isMuted) 0f else 1f
+  }
+
+  LaunchedEffect(playbackSpeed, exoPlayer) {
+    runCatching { exoPlayer?.playbackParameters = PlaybackParameters(playbackSpeed) }
+  }
+
+  // Poll ExoPlayer progress
+  LaunchedEffect(exoPlayer, useNativeEngine) {
+    if (useNativeEngine) return@LaunchedEffect
     val player = exoPlayer ?: return@LaunchedEffect
     while (true) {
       runCatching {
-        currentPosMs = player.currentPosition.coerceAtLeast(0L)
+        if (!isUserScrubbing) {
+          currentPosMs = player.currentPosition.coerceAtLeast(0L)
+        }
         durationMs = player.duration.takeIf { it > 0L } ?: 0L
         isPlaying = player.isPlaying
       }
-      delay(250L)
+      delay(200L)
     }
   }
 
+  // ExoPlayer listener + lifecycle cleanup
   DisposableEffect(exoPlayer) {
     val player = exoPlayer ?: return@DisposableEffect onDispose {}
     val listener =
       object : Player.Listener {
         override fun onPlaybackStateChanged(playbackState: Int) {
-          isBuffering = playbackState == Player.STATE_BUFFERING
+          if (!useNativeEngine) {
+            isBuffering = playbackState == Player.STATE_BUFFERING
+            if (playbackState == Player.STATE_ENDED && !repeatOne) {
+              isPlaying = false
+            }
+          }
         }
 
         override fun onIsPlayingChanged(playing: Boolean) {
-          isPlaying = playing
+          if (!useNativeEngine) {
+            isPlaying = playing
+          }
+        }
+
+        override fun onVideoSizeChanged(videoSize: VideoSize) {
+          if (!useNativeEngine && videoSize.width > 0 && videoSize.height > 0) {
+            val ratio = (videoSize.width.toFloat() * videoSize.pixelWidthHeightRatio) / videoSize.height.toFloat()
+            if (ratio.isFinite() && ratio in 0.35f..3.0f) {
+              videoAspect = ratio
+            }
+          }
         }
 
         override fun onPlayerError(error: PlaybackException) {
-          isBuffering = false
-          playbackError = "This media file could not be played. It may have been moved or deleted."
+          if (useNativeEngine) return
+          // Auto-fallback to native Android MediaPlayer for local files (MIUI/HyperOS/HEVC codecs)
+          if (isLocalMediaUri(mediaUri) && doesLocalUriExist(context, mediaUri)) {
+            stopExoPlayerSafe(player)
+            playbackError = null
+            nativePlayRequested = true
+            useNativeEngine = true
+          } else {
+            isBuffering = false
+            playbackError =
+              if (isLocalMediaUri(mediaUri) && !doesLocalUriExist(context, mediaUri)) {
+                "File not found on device. It may have been moved or deleted."
+              } else {
+                "Playback error (${error.errorCodeName}). Tap Retry or open in an external app."
+              }
+          }
         }
       }
     player.addListener(listener)
 
     val observer = LifecycleEventObserver { _, event ->
       if (event == Lifecycle.Event.ON_STOP || event == Lifecycle.Event.ON_PAUSE) {
-        runCatching { player.pause() }
+        if (useNativeEngine) {
+          nativePlayRequested = false
+        } else {
+          runCatching { player.pause() }
+        }
       }
     }
     lifecycleOwner.lifecycle.addObserver(observer)
@@ -506,7 +672,7 @@ fun BuiltInMediaPlayerDialog(
     ) {
       Column(
         modifier = if (isFullscreen) Modifier.fillMaxSize() else Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
       ) {
         // Header bar
         Row(
@@ -514,7 +680,7 @@ fun BuiltInMediaPlayerDialog(
           verticalAlignment = Alignment.CenterVertically,
           horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-          Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+          Column(modifier = Modifier.weight(1f).padding(end = 6.dp)) {
             Text(
               text = title,
               style = MaterialTheme.typography.titleMedium,
@@ -523,11 +689,25 @@ fun BuiltInMediaPlayerDialog(
               maxLines = 1,
               overflow = TextOverflow.Ellipsis,
             )
-            Text(
-              text = "Built-in Player · $formatLabel",
-              style = MaterialTheme.typography.labelSmall,
-              color = tokens.accentPrimary,
-            )
+            Row(
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+              val engineTag = if (useNativeEngine) "Native Engine" else "HD Engine"
+              val meta =
+                listOfNotNull(
+                  formatLabel,
+                  engineTag,
+                  playlistBadge,
+                ).joinToString(" · ")
+              Text(
+                text = meta,
+                style = MaterialTheme.typography.labelSmall,
+                color = tokens.accentPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+              )
+            }
           }
           Row(verticalAlignment = Alignment.CenterVertically) {
             if (!isAudio) {
@@ -556,10 +736,16 @@ fun BuiltInMediaPlayerDialog(
           }
         }
 
-        // Viewport (Video or Audio Art)
+        // Video / Audio Viewport — adapts smoothly to portrait TikTok (9:16) & landscape (16:9)
         val viewportModifier =
-          if (isFullscreen) Modifier.fillMaxWidth().weight(1f)
-          else Modifier.fillMaxWidth().aspectRatio(16f / 10f)
+          if (isFullscreen) {
+            Modifier.fillMaxWidth().weight(1f)
+          } else if (isAudio) {
+            Modifier.fillMaxWidth().height(210.dp)
+          } else {
+            val isPortrait = videoAspect < 0.95f
+            Modifier.fillMaxWidth().heightIn(min = 210.dp, max = if (isPortrait) 380.dp else 250.dp)
+          }
 
         Box(
           modifier =
@@ -572,11 +758,17 @@ fun BuiltInMediaPlayerDialog(
                   Brush.verticalGradient(listOf(Color.Black, Color.Black))
                 }
               )
-              .border(1.dp, tokens.borderSubtle, RoundedCornerShape(16.dp)),
+              .border(1.dp, tokens.borderSubtle, RoundedCornerShape(16.dp))
+              .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                enabled = playbackError == null && !isAudio,
+                onClick = togglePlayPause,
+              ),
           contentAlignment = Alignment.Center,
         ) {
           when {
-            exoPlayer == null || playbackError != null -> {
+            playbackError != null -> {
               Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -589,20 +781,59 @@ fun BuiltInMediaPlayerDialog(
                   modifier = Modifier.size(36.dp),
                 )
                 Text(
-                  text = playbackError ?: "Built-in media engine is unavailable.",
+                  text = playbackError.orEmpty(),
                   style = MaterialTheme.typography.bodyMedium,
                   color = Color.White,
                   textAlign = TextAlign.Center,
                 )
-                GlassActionChip(
-                  text = "Cancel",
-                  onClick = cancelAndClose,
-                  accentColor = ErrorCrimson,
-                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                  PlayerSolidPillButton(
+                    text = "Retry",
+                    backgroundColor = tokens.accentPrimary,
+                    contentColor = if (tokens.isDark) Color.Black else Color.White,
+                    onClick = {
+                      playbackError = null
+                      useNativeEngine = false
+                      retryCounter++
+                    },
+                  )
+                  PlayerSolidPillButton(
+                    text = "Cancel",
+                    backgroundColor = ErrorCrimson,
+                    contentColor = Color.White,
+                    onClick = cancelAndClose,
+                  )
+                }
               }
             }
 
             isAudio -> {
+              if (useNativeEngine) {
+                NativeMediaPlayerSurface(
+                  mediaUri = mediaUri,
+                  isAudio = true,
+                  isPlayingRequested = nativePlayRequested,
+                  isMuted = isMuted,
+                  repeatOne = repeatOne,
+                  playbackSpeed = playbackSpeed,
+                  seekRequestMs = nativeSeekRequestMs,
+                  onSeekConsumed = { nativeSeekRequestMs = null },
+                  onProgressUpdate = { pos, dur, playing ->
+                    if (!isUserScrubbing) currentPosMs = pos
+                    durationMs = dur
+                    isPlaying = playing
+                  },
+                  onBufferingChanged = { isBuffering = it },
+                  onVideoSizeChanged = { _, _ -> },
+                  onPlaybackEnded = {
+                    isPlaying = false
+                    nativePlayRequested = false
+                  },
+                  onError = { msg ->
+                    playbackError = "Unable to play audio: $msg"
+                  },
+                )
+              }
               Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
                 if (!coverUrl.isNullOrBlank()) {
                   AsyncImage(
@@ -615,7 +846,7 @@ fun BuiltInMediaPlayerDialog(
                 }
                 Box(
                   modifier =
-                    Modifier.size(104.dp)
+                    Modifier.size(100.dp)
                       .scale(pulseScale)
                       .clip(CircleShape)
                       .background(tokens.brandGradientBrush)
@@ -626,62 +857,86 @@ fun BuiltInMediaPlayerDialog(
                     imageVector = Icons.Rounded.MusicNote,
                     contentDescription = "Audio playback",
                     tint = Color.White,
-                    modifier = Modifier.size(48.dp),
+                    modifier = Modifier.size(46.dp),
                   )
                 }
               }
             }
 
-            else -> {
-              AndroidView(
-                factory = { ctx ->
-                  val container = FrameLayout(ctx).apply {
-                    layoutParams =
-                      ViewGroup.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT,
-                        ViewGroup.LayoutParams.MATCH_PARENT,
-                      )
-                  }
-                  val playerView =
-                    PlayerView(ctx).apply {
-                      player = exoPlayer
-                      useController = false
-                      resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
-                      setShutterBackgroundColor(android.graphics.Color.BLACK)
-                      layoutParams =
-                        FrameLayout.LayoutParams(
-                          ViewGroup.LayoutParams.MATCH_PARENT,
-                          ViewGroup.LayoutParams.MATCH_PARENT,
-                        )
+            useNativeEngine -> {
+              val aspectModifier =
+                Modifier.aspectRatio(videoAspect.coerceIn(0.45f, 2.4f), matchHeightConstraintsFirst = true)
+              Box(
+                modifier = Modifier.fillMaxSize(),
+                contentAlignment = Alignment.Center,
+              ) {
+                NativeMediaPlayerSurface(
+                  mediaUri = mediaUri,
+                  isAudio = false,
+                  isPlayingRequested = nativePlayRequested,
+                  isMuted = isMuted,
+                  repeatOne = repeatOne,
+                  playbackSpeed = playbackSpeed,
+                  seekRequestMs = nativeSeekRequestMs,
+                  onSeekConsumed = { nativeSeekRequestMs = null },
+                  onProgressUpdate = { pos, dur, playing ->
+                    if (!isUserScrubbing) currentPosMs = pos
+                    durationMs = dur
+                    isPlaying = playing
+                  },
+                  onBufferingChanged = { isBuffering = it },
+                  onVideoSizeChanged = { w, h ->
+                    val r = w.toFloat() / h.toFloat()
+                    if (r.isFinite() && r in 0.35f..3.0f) {
+                      videoAspect = r
                     }
-                  runCatching {
-                    val tv = TextureView(ctx)
-                    tv.layoutParams =
-                      FrameLayout.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT,
-                        ViewGroup.LayoutParams.MATCH_PARENT,
-                      )
-                    exoPlayer.setVideoTextureView(tv)
-                    playerView
-                      .findViewById<FrameLayout>(androidx.media3.ui.R.id.exo_content_frame)
-                      ?.apply {
-                        removeAllViews()
-                        addView(tv)
-                      }
-                  }
-                  container.addView(playerView)
-                  container
-                },
-                update = { container ->
-                  val pv = container.getChildAt(0) as? PlayerView
-                  pv?.player = exoPlayer
-                },
+                  },
+                  onPlaybackEnded = {
+                    isPlaying = false
+                    nativePlayRequested = false
+                  },
+                  onError = { msg ->
+                    playbackError = "Unable to play video ($msg). Try External App."
+                  },
+                  modifier = aspectModifier,
+                )
+              }
+            }
+
+            exoPlayer != null -> {
+              PureExoTextureView(
+                exoPlayer = exoPlayer,
+                aspectRatio = videoAspect,
+                keepScreenOn = isPlaying,
                 modifier = Modifier.fillMaxSize(),
               )
             }
           }
 
-          if (isBuffering && playbackError == null && exoPlayer != null) {
+          // Tap-to-pause visual feedback
+          androidx.compose.animation.AnimatedVisibility(
+            visible = showTapBadge && playbackError == null && !isBuffering && !isAudio,
+            enter = fadeIn(tween(120)),
+            exit = fadeOut(tween(220)),
+          ) {
+            Box(
+              modifier =
+                Modifier.size(62.dp)
+                  .clip(CircleShape)
+                  .background(Color.Black.copy(alpha = 0.62f))
+                  .border(1.2.dp, Color.White.copy(alpha = 0.7f), CircleShape),
+              contentAlignment = Alignment.Center,
+            ) {
+              Icon(
+                imageVector = if (isPlaying) Icons.Rounded.PlayArrow else Icons.Rounded.Pause,
+                contentDescription = null,
+                tint = Color.White,
+                modifier = Modifier.size(34.dp),
+              )
+            }
+          }
+
+          if (isBuffering && playbackError == null) {
             Column(
               horizontalAlignment = Alignment.CenterHorizontally,
               verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -691,35 +946,134 @@ fun BuiltInMediaPlayerDialog(
                 strokeWidth = 3.dp,
                 modifier = Modifier.size(36.dp),
               )
-              GlassActionChip(
+              PlayerSolidPillButton(
                 text = "Cancel Loading",
+                backgroundColor = ErrorCrimson,
+                contentColor = Color.White,
                 onClick = cancelAndClose,
-                accentColor = ErrorCrimson,
                 modifier = Modifier.testTag("player_buffering_cancel_button"),
               )
             }
           }
         }
 
-        // Seek bar & timestamps
+        // Utility Strip: Speed + Mute + Loop + Share
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+          Row(
+            modifier =
+              Modifier.heightIn(min = 40.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .background(tokens.accentPrimary.copy(alpha = if (tokens.isDark) 0.22f else 0.14f))
+                .border(1.dp, tokens.accentPrimary.copy(alpha = 0.6f), RoundedCornerShape(12.dp))
+                .clickable { speedIndex = (speedIndex + 1) % PLAYBACK_SPEEDS.size }
+                .padding(horizontal = 12.dp, vertical = 8.dp)
+                .testTag("player_speed_button"),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+          ) {
+            Icon(
+              imageVector = Icons.Rounded.Speed,
+              contentDescription = "Playback speed",
+              tint = if (tokens.isDark) tokens.accentPrimary else tokens.accentSecondary,
+              modifier = Modifier.size(16.dp),
+            )
+            Text(
+              text = formatSpeedLabel(playbackSpeed),
+              style = MaterialTheme.typography.labelMedium,
+              color = tokens.textPrimary,
+              fontWeight = FontWeight.Bold,
+            )
+          }
+
+          Row(verticalAlignment = Alignment.CenterVertically) {
+            IconButton(
+              onClick = { isMuted = !isMuted },
+              modifier = Modifier.testTag("player_mute_button"),
+            ) {
+              Icon(
+                imageVector =
+                  if (isMuted) Icons.AutoMirrored.Rounded.VolumeOff
+                  else Icons.AutoMirrored.Rounded.VolumeUp,
+                contentDescription = if (isMuted) "Unmute" else "Mute",
+                tint = if (isMuted) ErrorCrimson else tokens.textPrimary,
+              )
+            }
+            IconButton(
+              onClick = { repeatOne = !repeatOne },
+              modifier = Modifier.testTag("player_repeat_button"),
+            ) {
+              Icon(
+                imageVector = if (repeatOne) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat,
+                contentDescription = "Toggle repeat",
+                tint = if (repeatOne) tokens.accentPrimary else tokens.textMuted,
+              )
+            }
+            IconButton(
+              onClick = {
+                playbackError = null
+                useNativeEngine = !useNativeEngine
+                if (!useNativeEngine) retryCounter++
+              },
+              modifier = Modifier.testTag("player_switch_engine_button"),
+            ) {
+              Icon(
+                imageVector = Icons.Rounded.Refresh,
+                contentDescription = "Switch playback engine",
+                tint = tokens.textSecondary,
+              )
+            }
+            IconButton(onClick = onShare, modifier = Modifier.testTag("player_share_button")) {
+              Icon(
+                imageVector = Icons.Rounded.Share,
+                contentDescription = "Share media",
+                tint = tokens.accentPrimary,
+              )
+            }
+          }
+        }
+
+        // High-Contrast Seek Bar (crisp on both dark & Arctic Frost light theme!)
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
           val safeDuration = durationMs.coerceAtLeast(1L).toFloat()
-          val progress = (currentPosMs.toFloat() / safeDuration).coerceIn(0f, 1f)
+          val displayFraction =
+            if (isUserScrubbing) scrubFraction
+            else if (durationMs > 0L) (currentPosMs.toFloat() / safeDuration).coerceIn(0f, 1f)
+            else 0f
+          val sliderThumbColor = if (tokens.isDark) Color.White else tokens.accentPrimary
+          val sliderTrackInactive =
+            if (tokens.isDark) Color.White.copy(alpha = 0.25f)
+            else tokens.accentPrimary.copy(alpha = 0.22f)
+
           Slider(
-            value = if (durationMs > 0L) progress else 0f,
+            value = displayFraction,
             onValueChange = { fraction ->
               if (durationMs > 0L) {
-                val target = (fraction * durationMs).toLong()
-                runCatching { exoPlayer?.seekTo(target) }
-                currentPosMs = target
+                isUserScrubbing = true
+                scrubFraction = fraction
+                currentPosMs = (fraction * durationMs).toLong()
               }
             },
+            onValueChangeFinished = {
+              if (durationMs > 0L && isUserScrubbing) {
+                seekToMs((scrubFraction * durationMs).toLong())
+              }
+              isUserScrubbing = false
+            },
+            enabled = durationMs > 0L,
             colors =
               SliderDefaults.colors(
-                thumbColor = Color.White,
+                thumbColor = sliderThumbColor,
                 activeTrackColor = tokens.accentPrimary,
-                inactiveTrackColor = tokens.trackColor,
+                inactiveTrackColor = sliderTrackInactive,
+                disabledThumbColor = tokens.textMuted.copy(alpha = 0.5f),
+                disabledActiveTrackColor = tokens.textMuted.copy(alpha = 0.35f),
+                disabledInactiveTrackColor = sliderTrackInactive,
               ),
+            modifier = Modifier.fillMaxWidth().testTag("player_seek_slider"),
           )
           Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
@@ -740,24 +1094,27 @@ fun BuiltInMediaPlayerDialog(
           }
         }
 
-        // Playback Transport Controls
+        // Transport Controls: Prev | -10s | Play/Pause | +10s | Next
         Row(
           modifier = Modifier.fillMaxWidth(),
           horizontalArrangement = Arrangement.SpaceEvenly,
           verticalAlignment = Alignment.CenterVertically,
         ) {
-          IconButton(onClick = { repeatOne = !repeatOne }) {
+          IconButton(
+            onClick = { onPrevious?.invoke() },
+            enabled = onPrevious != null,
+            modifier = Modifier.testTag("player_prev_button"),
+          ) {
             Icon(
-              imageVector = if (repeatOne) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat,
-              contentDescription = "Toggle repeat",
-              tint = if (repeatOne) tokens.accentPrimary else tokens.textMuted,
+              imageVector = Icons.Rounded.SkipPrevious,
+              contentDescription = "Previous video",
+              tint = if (onPrevious != null) tokens.textPrimary else tokens.textMuted.copy(alpha = 0.35f),
+              modifier = Modifier.size(28.dp),
             )
           }
           IconButton(
-            onClick = {
-              val target = (currentPosMs - 10_000L).coerceAtLeast(0L)
-              runCatching { exoPlayer?.seekTo(target) }
-            }
+            onClick = { seekToMs(currentPosMs - 10_000L) },
+            modifier = Modifier.testTag("player_rewind_button"),
           ) {
             Icon(
               imageVector = Icons.Rounded.Replay10,
@@ -768,25 +1125,12 @@ fun BuiltInMediaPlayerDialog(
           }
 
           IconButton(
-            onClick = {
-              exoPlayer?.let { player ->
-                runCatching {
-                  if (player.isPlaying) {
-                    player.pause()
-                  } else {
-                    if (player.playbackState == Player.STATE_ENDED) {
-                      player.seekTo(0L)
-                    }
-                    player.play()
-                  }
-                }
-              }
-            },
+            onClick = togglePlayPause,
             modifier =
               Modifier.size(58.dp)
                 .clip(CircleShape)
                 .background(tokens.brandGradientBrush)
-                .border(1.2.dp, Color.White.copy(alpha = 0.75f), CircleShape)
+                .border(1.2.dp, Color.White.copy(alpha = 0.8f), CircleShape)
                 .testTag("player_play_pause_button"),
           ) {
             Icon(
@@ -798,11 +1142,8 @@ fun BuiltInMediaPlayerDialog(
           }
 
           IconButton(
-            onClick = {
-              val cap = if (durationMs > 0L) durationMs else currentPosMs + 10_000L
-              val target = (currentPosMs + 10_000L).coerceAtMost(cap)
-              runCatching { exoPlayer?.seekTo(target) }
-            }
+            onClick = { seekToMs(currentPosMs + 10_000L) },
+            modifier = Modifier.testTag("player_forward_button"),
           ) {
             Icon(
               imageVector = Icons.Rounded.Forward10,
@@ -811,17 +1152,21 @@ fun BuiltInMediaPlayerDialog(
               modifier = Modifier.size(28.dp),
             )
           }
-
-          IconButton(onClick = onShare) {
+          IconButton(
+            onClick = { onNext?.invoke() },
+            enabled = onNext != null,
+            modifier = Modifier.testTag("player_next_button"),
+          ) {
             Icon(
-              imageVector = Icons.Rounded.Share,
-              contentDescription = "Share media",
-              tint = tokens.accentPrimary,
+              imageVector = Icons.Rounded.SkipNext,
+              contentDescription = "Next video",
+              tint = if (onNext != null) tokens.textPrimary else tokens.textMuted.copy(alpha = 0.35f),
+              modifier = Modifier.size(28.dp),
             )
           }
         }
 
-        // Bottom Actions: External App + Cancel (stops & releases playback immediately)
+        // High-Contrast Bottom Actions: External App + Solid Crimson Cancel
         Row(
           modifier = Modifier.fillMaxWidth(),
           horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -840,17 +1185,17 @@ fun BuiltInMediaPlayerDialog(
               )
             },
           )
-          GlassActionChip(
+          PlayerSolidActionButton(
             text = "Cancel",
+            backgroundColor = ErrorCrimson,
+            contentColor = Color.White,
             onClick = cancelAndClose,
-            selected = true,
-            accentColor = ErrorCrimson,
             modifier = Modifier.weight(1f).testTag("player_cancel_button"),
             leadingIcon = {
               Icon(
                 imageVector = Icons.Rounded.Cancel,
                 contentDescription = null,
-                tint = if (tokens.isDark) Color.White else ErrorCrimson,
+                tint = Color.White,
                 modifier = Modifier.size(18.dp),
               )
             },
@@ -858,5 +1203,71 @@ fun BuiltInMediaPlayerDialog(
         }
       }
     }
+  }
+}
+
+@Composable
+private fun PlayerSolidPillButton(
+  text: String,
+  backgroundColor: Color,
+  contentColor: Color,
+  onClick: () -> Unit,
+  modifier: Modifier = Modifier,
+) {
+  Row(
+    modifier =
+      modifier
+        .minimumInteractiveComponentSize()
+        .clip(RoundedCornerShape(999.dp))
+        .background(backgroundColor)
+        .border(1.dp, Color.White.copy(alpha = 0.45f), RoundedCornerShape(999.dp))
+        .clickable(onClick = onClick)
+        .padding(horizontal = 16.dp, vertical = 9.dp),
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.Center,
+  ) {
+    Text(
+      text = text,
+      style = MaterialTheme.typography.labelLarge,
+      color = contentColor,
+      fontWeight = FontWeight.Bold,
+      maxLines = 1,
+    )
+  }
+}
+
+@Composable
+private fun PlayerSolidActionButton(
+  text: String,
+  backgroundColor: Color,
+  contentColor: Color,
+  onClick: () -> Unit,
+  modifier: Modifier = Modifier,
+  leadingIcon: (@Composable () -> Unit)? = null,
+) {
+  Row(
+    modifier =
+      modifier
+        .heightIn(min = 48.dp)
+        .clip(RoundedCornerShape(12.dp))
+        .background(backgroundColor)
+        .border(1.dp, Color.White.copy(alpha = 0.35f), RoundedCornerShape(12.dp))
+        .clickable(onClick = onClick)
+        .padding(horizontal = 14.dp, vertical = 10.dp),
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.Center,
+  ) {
+    if (leadingIcon != null) {
+      leadingIcon()
+      Spacer(modifier = Modifier.width(6.dp))
+    }
+    Text(
+      text = text,
+      style = MaterialTheme.typography.labelLarge,
+      color = contentColor,
+      fontWeight = FontWeight.Bold,
+      maxLines = 1,
+      overflow = TextOverflow.Ellipsis,
+    )
   }
 }

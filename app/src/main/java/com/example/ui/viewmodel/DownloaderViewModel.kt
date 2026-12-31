@@ -428,6 +428,18 @@ class DownloaderViewModel(application: Application) : AndroidViewModel(applicati
     }
   }
 
+  fun playAdjacentSavedMedia(delta: Int): Boolean {
+    val items = recentSavedHistory.value
+    if (items.size < 2) return false
+    val currentUri = _uiState.value.activePreviewMediaUri ?: return false
+    val currentIndex = items.indexOfFirst { it.mediaUri == currentUri }
+    if (currentIndex == -1) return false
+    val targetIndex = (currentIndex + delta).coerceIn(0, items.lastIndex)
+    if (targetIndex == currentIndex) return false
+    openVaultPlayer(items[targetIndex])
+    return true
+  }
+
   fun openBuiltInPlayer(
     mediaUri: String,
     title: String,

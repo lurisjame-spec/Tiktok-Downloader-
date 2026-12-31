@@ -489,12 +489,30 @@ fun YodaSaveApp(viewModel: DownloaderViewModel, queueViewModel: QueueViewModel) 
 
     // Root-level Built-in Media Player Dialog (video & audio)
     uiState.activePreviewMediaUri?.let { mediaUri ->
+      val currentIndex = recentSavedHistory.indexOfFirst { it.mediaUri == mediaUri }
+      val playlistBadge =
+        if (currentIndex >= 0 && recentSavedHistory.size > 1) {
+          "${currentIndex + 1}/${recentSavedHistory.size}"
+        } else null
+      val onPrev: (() -> Unit)? =
+        if (currentIndex > 0) {
+          { viewModel.playAdjacentSavedMedia(-1) }
+        } else null
+      val onNext: (() -> Unit)? =
+        if (currentIndex >= 0 && currentIndex < recentSavedHistory.lastIndex) {
+          { viewModel.playAdjacentSavedMedia(1) }
+        } else null
+
       BuiltInMediaPlayerDialog(
         mediaUri = mediaUri,
         title = uiState.activePreviewTitle ?: "Saved Media",
         isAudio = uiState.activePreviewIsAudio,
         coverUrl = uiState.activePreviewCoverUrl,
         formatLabel = uiState.activePreviewFormatLabel,
+        mimeTypeHint = uiState.activePreviewMimeType,
+        playlistBadge = playlistBadge,
+        onPrevious = onPrev,
+        onNext = onNext,
         onClose = viewModel::closeVaultPlayer,
         onOpenExternal = { openInSystemPlayer(context, mediaUri, showMessage) },
         onShare = {
