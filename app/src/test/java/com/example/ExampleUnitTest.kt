@@ -147,4 +147,54 @@ class ExampleUnitTest {
     assertEquals("Test Channel", feedItems.first().author)
     assertEquals("https://www.youtube.com/watch?v=dQw4w9WgXcQ", feedItems.first().sourceUrl)
   }
+
+  @Test
+  fun muxedPreviewAndUserAgent_selectionWorksProperly() {
+    val videoOnly =
+      com.example.data.model.MediaStreamOption(
+        format = DownloadFormat.MP4_1080P,
+        resolutionTag = "1080p",
+        codecInfo = "Video Only · H.264",
+        url = "https://rr1.googlevideo.com/videoonly",
+        isMuxed = false,
+        userAgent = "UA-VideoOnly",
+      )
+    val muxed =
+      com.example.data.model.MediaStreamOption(
+        format = DownloadFormat.MP4_HD,
+        resolutionTag = "720p",
+        codecInfo = "MP4 + Audio",
+        url = "https://rr1.googlevideo.com/muxed",
+        isMuxed = true,
+        userAgent = "UA-Muxed",
+      )
+    val meta =
+      TikTokMediaMetadata(
+        videoId = "yt1",
+        sourceUrl = "https://www.youtube.com/watch?v=yt1",
+        title = "YT",
+        authorName = "Creator",
+        authorHandle = "Creator",
+        authorAvatarUrl = null,
+        coverUrl = null,
+        durationSeconds = 120,
+        hdVideoUrl = videoOnly.url,
+        sdVideoUrl = muxed.url,
+        watermarkedVideoUrl = null,
+        audioUrl = null,
+        hdSizeBytes = 0L,
+        sdSizeBytes = 0L,
+        audioSizeBytes = 0L,
+        musicTitle = null,
+        musicAuthor = null,
+        platform = MediaPlatform.YOUTUBE,
+        streamOptions = listOf(videoOnly, muxed),
+        streamUserAgent = "UA-Default",
+      )
+
+    assertEquals(muxed.url, meta.previewStreamUrl)
+    assertEquals("UA-Muxed", meta.userAgentFor(muxed.url))
+    assertEquals("UA-VideoOnly", meta.userAgentFor(videoOnly.url))
+    assertEquals("UA-Default", meta.userAgentFor("https://other.example/file"))
+  }
 }

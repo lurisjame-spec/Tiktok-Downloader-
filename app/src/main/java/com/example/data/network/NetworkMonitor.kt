@@ -41,8 +41,10 @@ data class NetworkSnapshot(
 }
 
 class NetworkMonitor(context: Context) {
-  private val connectivityManager =
-    context.applicationContext.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+  private val connectivityManager: ConnectivityManager? =
+    runCatching {
+      context.applicationContext.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+    }.getOrNull()
 
   private val _networkState = MutableStateFlow(readCurrentSnapshot())
   val networkState: StateFlow<NetworkSnapshot> = _networkState.asStateFlow()
@@ -66,11 +68,7 @@ class NetworkMonitor(context: Context) {
     }
 
   init {
-    try {
-      connectivityManager.registerDefaultNetworkCallback(callback)
-    } catch (_: Exception) {
-      // Fallback to polling snapshot when callback registration is restricted
-    }
+    runCatching { connectivityManager?.registerDefaultNetworkCallback(callback) }
   }
 
   fun refresh(): NetworkSnapshot {
@@ -80,47 +78,50 @@ class NetworkMonitor(context: Context) {
   }
 
   fun unregister() {
-    try {
-      connectivityManager.unregisterNetworkCallback(callback)
-    } catch (_: Exception) {
-      // Ignore if not registered
-    }
+    runCatching { connectivityManager?.unregisterNetworkCallback(callback) }
   }
 
   private fun readCurrentSnapshot(): NetworkSnapshot {
-    val active = connectivityManager.activeNetwork ?: return NetworkSnapshot(
-      isConnected = false,
-      transport = NetworkTransport.OFFLINE,
-      isMetered = true,
-    )
-    val caps =
-      connectivityManager.getNetworkCapabilities(active)
-        ?: return NetworkSnapshot(
-          isConnected = false,
-          transport = NetworkTransport.OFFLINE,
-          isMetered = true,
-        )
+    val cm = connectivityManager ?: return NetworkSnapshot()
+    return try {
+      val active =
+        cm.activeNetwork
+          ?: return NetworkSnapshot(
+            isConnected = false,
+            transport = NetworkTransport.OFFLINE,
+            isMetered = true,
+          )
+      val caps =
+        cm.getNetworkCapabilities(active)
+          ?: return NetworkSnapshot(
+            isConnected = false,
+            transport = NetworkTransport.OFFLINE,
+            isMetered = true,
+          )
 
-    val hasInternet =
-      caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
-        caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+      val hasInternet =
+        caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+          caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
 
-    val transport =
-      when {
-        caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> NetworkTransport.WIFI
-        caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) -> NetworkTransport.ETHERNET
-        caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> NetworkTransport.CELLULAR
-        hasInternet -> NetworkTransport.WIFI
-        else -> NetworkTransport.OFFLINE
-      }
+      val transport =
+        when {
+          caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> NetworkTransport.WIFI
+          caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) -> NetworkTransport.ETHERNET
+          caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> NetworkTransport.CELLULAR
+          hasInternet -> NetworkTransport.WIFI
+          else -> NetworkTransport.OFFLINE
+        }
 
-    val isMetered = !caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)
+      val isMetered = !caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)
 
-    return NetworkSnapshot(
-      isConnected = hasInternet || transport != NetworkTransport.OFFLINE,
-      transport = transport,
-      isMetered = isMetered,
-      downstreamKbps = caps.linkDownstreamBandwidthKbps,
-    )
+      NetworkSnapshot(
+        isConnected = hasInternet || transport != NetworkTransport.OFFLINE,
+        transport = transport,
+        isMetered = isMetered,
+        downstreamKbps = caps.linkDownstreamBandwidthKbps,
+      )
+    } catch (_: Throwable) {
+      NetworkSnapshot(isConnected = true, transport = NetworkTransport.WIFI, isMetered = false)
+    }
   }
 }

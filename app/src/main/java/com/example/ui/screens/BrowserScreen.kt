@@ -1,9 +1,16 @@
 package com.example.ui.screens
 
 import android.annotation.SuppressLint
+import android.content.Intent
 import android.graphics.Bitmap
 import android.net.Uri
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.view.View
 import android.view.ViewGroup
+import android.webkit.CookieManager
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
@@ -42,11 +49,14 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
+import androidx.compose.material.icons.rounded.AccountCircle
 import androidx.compose.material.icons.rounded.CameraAlt
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.MusicNote
@@ -67,6 +77,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -96,7 +107,9 @@ import com.example.ui.theme.SnapPurple
 import com.example.ui.theme.SnapRed
 import com.example.ui.theme.YodaTheme
 import com.example.util.Formatters
+import java.io.File
 import java.net.URLEncoder
+import java.util.concurrent.atomic.AtomicBoolean
 
 private data class QuickSite(
   val title: String,
@@ -128,23 +141,40 @@ fun BrowserScreen(
   var isLoading by remember { mutableStateOf(false) }
   var canGoBack by remember { mutableStateOf(false) }
   var showHistorySheet by remember { mutableStateOf(false) }
+  var webViewError by remember { mutableStateOf<String?>(null) }
+  var webViewErrorWasCrash by remember { mutableStateOf(false) }
+  var rendererCrashCount by remember { mutableIntStateOf(0) }
+  val isHeadlessEmulator = remember { isHeadlessEmulatorWithoutGpuNode() }
+  var useSoftwareRendering by remember { mutableStateOf(isHeadlessEmulator) }
+  var useLiteBrowserMode by remember { mutableStateOf(false) }
+  var webViewInstanceKey by remember { mutableIntStateOf(0) }
   val detectedVideoUrls = remember { mutableStateListOf<String>() }
 
   val webViewRef = remember { mutableStateOf<WebView?>(null) }
 
   val navigateToUrl: (String) -> Unit = { rawInput ->
     val trimmed = rawInput.trim()
-    val resolved =
-      when {
-        trimmed.startsWith("http://") || trimmed.startsWith("https://") -> trimmed
-        trimmed.contains(".") && !trimmed.contains(" ") -> "https://$trimmed"
-        else -> "https://www.google.com/search?q=${URLEncoder.encode(trimmed, "UTF-8")}"
+    if (trimmed.isNotEmpty()) {
+      val resolved =
+        when {
+          trimmed.startsWith("http://") || trimmed.startsWith("https://") -> trimmed
+          trimmed.contains(".") && !trimmed.contains(" ") -> "https://$trimmed"
+          else -> "https://www.google.com/search?q=${URLEncoder.encode(trimmed, "UTF-8")}"
+        }
+      detectedVideoUrls.clear()
+      webViewError = null
+      webViewErrorWasCrash = false
+      addressInput = resolved
+      activeUrl = resolved
+      showHistorySheet = false
+      val label = runCatching { Uri.parse(resolved).host?.removePrefix("www.") }.getOrNull().orEmpty()
+      currentTitle = label.ifBlank { resolved }
+      if (useLiteBrowserMode) {
+        onRecordVisit(resolved, currentTitle)
+      } else {
+        runCatching { webViewRef.value?.loadUrl(resolved) }
       }
-    detectedVideoUrls.clear()
-    addressInput = resolved
-    activeUrl = resolved
-    showHistorySheet = false
-    webViewRef.value?.loadUrl(resolved)
+    }
   }
 
   LaunchedEffect(initialTargetUrl) {
@@ -169,6 +199,12 @@ fun BrowserScreen(
   val quickSites = remember {
     listOf(
       QuickSite("YouTube", "https://m.youtube.com", Icons.Rounded.PlayCircleFilled, SnapRed),
+      QuickSite(
+        "YT Login",
+        "https://accounts.google.com/ServiceLogin?service=youtube&continue=https%3A%2F%2Fm.youtube.com",
+        Icons.Rounded.AccountCircle,
+        SnapRed,
+      ),
       QuickSite("TikTok", "https://www.tiktok.com", Icons.Rounded.MusicNote, Color(0xFF25F4EE)),
       QuickSite("Facebook", "https://m.facebook.com", Icons.Rounded.ThumbUp, Color(0xFF1877F2)),
       QuickSite("Instagram", "https://www.instagram.com", Icons.Rounded.CameraAlt, SnapOrange),
@@ -194,16 +230,17 @@ fun BrowserScreen(
           ) {
             IconButton(
               onClick = {
-                if (webViewRef.value?.canGoBack() == true) {
-                  webViewRef.value?.goBack()
+                if (runCatching { webViewRef.value?.canGoBack() == true }.getOrDefault(false)) {
+                  runCatching { webViewRef.value?.goBack() }
                 } else {
+                  webViewError = null
+                  webViewErrorWasCrash = false
                   activeUrl = null
                   addressInput = ""
                   detectedVideoUrls.clear()
                 }
               },
               enabled = activeUrl != null,
-              modifier = Modifier.size(44.dp),
             ) {
               Icon(
                 imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
@@ -219,7 +256,7 @@ fun BrowserScreen(
                 showHistorySheet = false
                 detectedVideoUrls.clear()
               },
-              modifier = Modifier.size(44.dp).testTag("browser_home_button"),
+              modifier = Modifier.testTag("browser_home_button"),
             ) {
               Icon(
                 imageVector = Icons.Rounded.Home,
@@ -283,8 +320,7 @@ fun BrowserScreen(
 
             if (activeUrl != null) {
               IconButton(
-                onClick = { webViewRef.value?.reload() },
-                modifier = Modifier.size(44.dp),
+                onClick = { runCatching { webViewRef.value?.reload() } },
               ) {
                 Icon(
                   imageVector = Icons.Rounded.Refresh,
@@ -296,7 +332,7 @@ fun BrowserScreen(
 
             IconButton(
               onClick = { showHistorySheet = !showHistorySheet },
-              modifier = Modifier.size(44.dp).testTag("browser_history_toggle"),
+              modifier = Modifier.testTag("browser_history_toggle"),
             ) {
               Icon(
                 imageVector = Icons.Rounded.History,
@@ -327,118 +363,373 @@ fun BrowserScreen(
             onDeleteHistory = onDeleteHistoryItem,
             onClearHistory = onClearBrowsingHistory,
           )
-        } else {
-          AndroidView(
-            modifier = Modifier.fillMaxSize().padding(bottom = 80.dp),
-            factory = { ctx ->
-              WebView(ctx).apply {
-                layoutParams =
-                  ViewGroup.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.MATCH_PARENT,
+        } else if (useLiteBrowserMode || webViewError != null) {
+          val currentPageUrl = activeUrl.orEmpty()
+          val currentHost =
+            runCatching { Uri.parse(currentPageUrl).host?.removePrefix("www.") }
+              .getOrNull()
+              ?.takeIf { it.isNotBlank() } ?: currentPageUrl
+          val canRetryWebView = rendererCrashCount < 2
+
+          Box(
+            modifier = Modifier.fillMaxSize().padding(24.dp),
+            contentAlignment = Alignment.Center,
+          ) {
+            GlassCard(
+              elevated = true,
+              frostedModal = true,
+              cornerRadius = 22.dp,
+              modifier = Modifier.widthIn(max = 460.dp).fillMaxWidth(),
+            ) {
+              Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+              ) {
+                Box(
+                  modifier =
+                    Modifier.size(52.dp)
+                      .clip(CircleShape)
+                      .background(
+                        if (webViewErrorWasCrash) SnapOrange.copy(alpha = 0.16f)
+                        else SnapPurple.copy(alpha = 0.16f)
+                      ),
+                  contentAlignment = Alignment.Center,
+                ) {
+                  Icon(
+                    imageVector =
+                      if (webViewErrorWasCrash) Icons.Rounded.ErrorOutline
+                      else Icons.Rounded.Public,
+                    contentDescription = null,
+                    tint = if (webViewErrorWasCrash) SnapOrange else tokens.textPrimary,
+                    modifier = Modifier.size(28.dp),
                   )
-                settings.apply {
-                  javaScriptEnabled = true
-                  domStorageEnabled = true
-                  mediaPlaybackRequiresUserGesture = false
-                  useWideViewPort = true
-                  loadWithOverviewMode = true
-                  mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
-                  userAgentString =
-                    "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
                 }
-
-                webChromeClient =
-                  object : WebChromeClient() {
-                    override fun onProgressChanged(view: WebView?, newProgress: Int) {
-                      loadProgress = newProgress
-                      isLoading = newProgress < 100
-                    }
-
-                    override fun onReceivedTitle(view: WebView?, title: String?) {
-                      if (!title.isNullOrBlank()) currentTitle = title
-                    }
-                  }
-
-                webViewClient =
-                  object : WebViewClient() {
-                    override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
-                      if (!url.isNullOrBlank()) {
-                        addressInput = url
-                        activeUrl = url
-                        detectedVideoUrls.clear()
+                Text(
+                  text =
+                    when {
+                      webViewErrorWasCrash -> "Browser Engine Recovered"
+                      webViewError != null -> "Browser Engine Unavailable"
+                      else -> currentHost
+                    },
+                  style = MaterialTheme.typography.titleMedium,
+                  color = tokens.textPrimary,
+                  fontWeight = FontWeight.Bold,
+                  maxLines = 1,
+                  overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                  text =
+                    webViewError
+                      ?: "Direct Lite Mode is active for stability on this display environment. Analyze this link directly for media downloads or open it in an external browser.",
+                  style = MaterialTheme.typography.bodyMedium,
+                  color = tokens.textSecondary,
+                )
+                if (currentPageUrl.isNotBlank()) {
+                  GlassBadge(
+                    text = currentPageUrl,
+                    accentColor = SnapOrange,
+                  )
+                }
+                Row(
+                  modifier = Modifier.fillMaxWidth(),
+                  horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                  GlassActionChip(
+                    text = "External",
+                    onClick = {
+                      runCatching {
+                        val intent =
+                          Intent(Intent.ACTION_VIEW, Uri.parse(currentPageUrl)).apply {
+                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                          }
+                        context.startActivity(intent)
                       }
-                      isLoading = true
-                      canGoBack = view?.canGoBack() == true
+                    },
+                    leadingIcon = {
+                      Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
+                        contentDescription = null,
+                        tint = tokens.textPrimary,
+                        modifier = Modifier.size(16.dp),
+                      )
+                    },
+                    modifier = Modifier.weight(1f).testTag("browser_error_open_external"),
+                  )
+                  PrismPrimaryButton(
+                    text = "Analyze Link",
+                    onClick = {
+                      onDownloadDetectedMedia(currentPageUrl, currentTitle.ifBlank { currentHost }, emptyList())
+                    },
+                    leadingIcon = {
+                      Icon(
+                        imageVector = Icons.Rounded.Download,
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(18.dp),
+                      )
+                    },
+                    modifier = Modifier.weight(1f).testTag("browser_lite_analyze"),
+                  )
+                }
+                Row(
+                  modifier = Modifier.fillMaxWidth(),
+                  horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                  GlassActionChip(
+                    text = "Home",
+                    onClick = {
+                      webViewError = null
+                      webViewErrorWasCrash = false
+                      activeUrl = null
+                      addressInput = ""
+                    },
+                    modifier = Modifier.weight(1f).testTag("browser_error_home"),
+                  )
+                  if (canRetryWebView && webViewError != null) {
+                    GlassActionChip(
+                      text = "Safe Mode",
+                      onClick = {
+                        useSoftwareRendering = true
+                        useLiteBrowserMode = false
+                        webViewError = null
+                        webViewErrorWasCrash = false
+                        webViewInstanceKey++
+                      },
+                      modifier = Modifier.weight(1f).testTag("browser_error_retry_safe"),
+                    )
+                  } else {
+                    GlassActionChip(
+                      text = "Open Browser",
+                      onClick = {
+                        useSoftwareRendering = isHeadlessEmulator || useSoftwareRendering
+                        useLiteBrowserMode = false
+                        webViewError = null
+                        webViewErrorWasCrash = false
+                        rendererCrashCount = 0
+                        webViewInstanceKey++
+                      },
+                      modifier = Modifier.weight(1f).testTag("browser_lite_try_webview"),
+                    )
+                  }
+                }
+              }
+            }
+          }
+        } else {
+          key(webViewInstanceKey) {
+            val isInstanceDisposed = remember { AtomicBoolean(false) }
+
+            AndroidView(
+              modifier = Modifier.fillMaxSize().padding(bottom = 80.dp),
+              factory = { ctx ->
+                try {
+                  WebView(ctx).apply {
+                    layoutParams =
+                      ViewGroup.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                      )
+                    if (useSoftwareRendering) {
+                      setLayerType(View.LAYER_TYPE_SOFTWARE, null)
+                    }
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                      setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, true)
+                    }
+                    val webView = this
+                    runCatching {
+                      CookieManager.getInstance().apply {
+                        setAcceptCookie(true)
+                        setAcceptThirdPartyCookies(webView, true)
+                      }
+                    }
+                    settings.apply {
+                      javaScriptEnabled = true
+                      domStorageEnabled = true
+                      javaScriptCanOpenWindowsAutomatically = true
+                      setSupportMultipleWindows(false)
+                      mediaPlaybackRequiresUserGesture = true
+                      offscreenPreRaster = false
+                      useWideViewPort = true
+                      loadWithOverviewMode = true
+                      mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+                      cacheMode = WebSettings.LOAD_DEFAULT
+                      userAgentString =
+                        "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
                     }
 
-                    override fun onPageFinished(view: WebView?, url: String?) {
-                      isLoading = false
-                      canGoBack = view?.canGoBack() == true
-                      if (!url.isNullOrBlank()) {
-                        addressInput = url
-                        val pageTitle = view?.title?.takeIf { it.isNotBlank() } ?: url
-                        currentTitle = pageTitle
-                        onRecordVisit(url, pageTitle)
-                        // Scan DOM for HTML5 video/source tags
-                        view?.evaluateJavascript(
-                          """
-                          (function() {
-                            var urls = [];
-                            document.querySelectorAll('video, source').forEach(function(el) {
-                              var src = el.currentSrc || el.src;
-                              if (src && src.indexOf('http') === 0) urls.push(src);
-                            });
-                            return JSON.stringify(urls);
-                          })();
-                          """.trimIndent()
-                        ) { json ->
-                          val cleanJson = json?.trim('"')?.replace("\\\"", "\"")
-                          if (!cleanJson.isNullOrBlank() && cleanJson.startsWith("[")) {
+                    webChromeClient =
+                      object : WebChromeClient() {
+                        override fun onProgressChanged(view: WebView?, newProgress: Int) {
+                          if (!isInstanceDisposed.get()) {
+                            loadProgress = newProgress
+                            isLoading = newProgress < 100
+                          }
+                        }
+
+                        override fun onReceivedTitle(view: WebView?, title: String?) {
+                          if (!isInstanceDisposed.get() && !title.isNullOrBlank()) currentTitle = title
+                        }
+                      }
+
+                    webViewClient =
+                      object : WebViewClient() {
+                        override fun shouldOverrideUrlLoading(
+                          view: WebView?,
+                          request: WebResourceRequest?,
+                        ): Boolean {
+                          val uri = request?.url ?: return false
+                          val scheme = uri.scheme?.lowercase().orEmpty()
+                          if (scheme == "http" || scheme == "https") {
+                            return false
+                          }
+                          // Keep YouTube login & links inside the internal browser instead of failing on intent:// or vnd.youtube://
+                          if (scheme == "intent") {
                             runCatching {
-                              val arr = org.json.JSONArray(cleanJson)
-                              for (i in 0 until arr.length()) {
-                                val found = arr.optString(i)
-                                if (found.startsWith("http") && !detectedVideoUrls.contains(found)) {
-                                  detectedVideoUrls.add(found)
+                              val parsed = Intent.parseUri(uri.toString(), Intent.URI_INTENT_SCHEME)
+                              val fallback = parsed.getStringExtra("browser_fallback_url")
+                              if (!fallback.isNullOrBlank() && fallback.startsWith("http")) {
+                                view?.loadUrl(fallback)
+                              }
+                            }
+                            return true
+                          }
+                          return true
+                        }
+
+                        override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
+                          if (isInstanceDisposed.get()) return
+                          if (!url.isNullOrBlank()) {
+                            addressInput = url
+                            activeUrl = url
+                            detectedVideoUrls.clear()
+                          }
+                          isLoading = true
+                          canGoBack = runCatching { view?.canGoBack() == true }.getOrDefault(false)
+                        }
+
+                        override fun onPageFinished(view: WebView?, url: String?) {
+                          if (isInstanceDisposed.get()) return
+                          runCatching { CookieManager.getInstance().flush() }
+                          isLoading = false
+                          canGoBack = runCatching { view?.canGoBack() == true }.getOrDefault(false)
+                          if (!url.isNullOrBlank()) {
+                            addressInput = url
+                            val pageTitle =
+                              runCatching { view?.title }.getOrNull()?.takeIf { it.isNotBlank() }
+                                ?: url
+                            currentTitle = pageTitle
+                            onRecordVisit(url, pageTitle)
+                            runCatching {
+                              view?.evaluateJavascript(
+                                """
+                                (function() {
+                                  var urls = [];
+                                  document.querySelectorAll('video, source').forEach(function(el) {
+                                    var src = el.currentSrc || el.src;
+                                    if (src && src.indexOf('http') === 0) urls.push(src);
+                                  });
+                                  return JSON.stringify(urls);
+                                })();
+                                """.trimIndent()
+                              ) { json ->
+                                if (isInstanceDisposed.get()) return@evaluateJavascript
+                                val cleanJson = json?.trim('"')?.replace("\\\"", "\"")
+                                if (!cleanJson.isNullOrBlank() && cleanJson.startsWith("[")) {
+                                  runCatching {
+                                    val arr = org.json.JSONArray(cleanJson)
+                                    for (i in 0 until arr.length()) {
+                                      val found = arr.optString(i)
+                                      if (found.startsWith("http") && !detectedVideoUrls.contains(found)) {
+                                        detectedVideoUrls.add(found)
+                                      }
+                                    }
+                                  }
                                 }
                               }
                             }
                           }
                         }
-                      }
-                    }
 
-                    override fun shouldInterceptRequest(
-                      view: WebView?,
-                      request: WebResourceRequest?,
-                    ): WebResourceResponse? {
-                      val reqUrl = request?.url?.toString() ?: return null
-                      if (isLikelyVideoOrAudioStream(reqUrl)) {
-                        post {
-                          if (!detectedVideoUrls.contains(reqUrl) && detectedVideoUrls.size < 20) {
-                            detectedVideoUrls.add(reqUrl)
+                        override fun shouldInterceptRequest(
+                          view: WebView?,
+                          request: WebResourceRequest?,
+                        ): WebResourceResponse? {
+                          if (isInstanceDisposed.get()) return null
+                          val reqUrl = request?.url?.toString() ?: return null
+                          if (isLikelyVideoOrAudioStream(reqUrl)) {
+                            runCatching {
+                              post {
+                                if (!isInstanceDisposed.get() && !detectedVideoUrls.contains(reqUrl) && detectedVideoUrls.size < 20) {
+                                  detectedVideoUrls.add(reqUrl)
+                                }
+                              }
+                            }
                           }
+                          return super.shouldInterceptRequest(view, request)
+                        }
+
+                        override fun onRenderProcessGone(
+                          view: WebView?,
+                          detail: RenderProcessGoneDetail?,
+                        ): Boolean {
+                          val crashed =
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                              detail?.didCrash() == true
+                            } else {
+                              true
+                            }
+                          isInstanceDisposed.set(true)
+                          isLoading = false
+                          loadProgress = 0
+                          if (webViewRef.value === view) {
+                            webViewRef.value = null
+                          }
+                          detachAndDestroyWebViewAsync(view, isDeadRenderer = true)
+                          rendererCrashCount += 1
+                          useSoftwareRendering = true
+                          if (rendererCrashCount >= 2) {
+                            useLiteBrowserMode = true
+                          }
+                          webViewErrorWasCrash = true
+                          webViewError =
+                            when {
+                              rendererCrashCount >= 2 ->
+                                "The embedded browser renderer stopped repeatedly on this device. Switched to Direct Lite Mode — use Analyze Link or External Browser."
+                              crashed ->
+                                "The web renderer stopped due to graphics or memory limits. Tap Analyze Link, Safe Mode, or open externally."
+                              else ->
+                                "The system reclaimed the web renderer to free memory. Tap Safe Mode to continue browsing."
+                            }
+                          return true
                         }
                       }
-                      return super.shouldInterceptRequest(view, request)
-                    }
+
+                    activeUrl?.let { target -> runCatching { loadUrl(target) } }
+                    webViewRef.value = this
                   }
+                } catch (_: Throwable) {
+                  webViewErrorWasCrash = false
+                  useLiteBrowserMode = true
+                  webViewError =
+                    "Android System WebView is unavailable or updating. Use Analyze Link or External Browser."
+                  View(ctx)
+                }
+              },
+              update = { view ->
+                if (!isInstanceDisposed.get() && view is WebView) {
+                  webViewRef.value = view
+                }
+              },
+            )
 
-                activeUrl?.let { loadUrl(it) }
-                webViewRef.value = this
+            DisposableEffect(Unit) {
+              onDispose {
+                runCatching { CookieManager.getInstance().flush() }
+                if (isInstanceDisposed.compareAndSet(false, true)) {
+                  detachAndDestroyWebViewAsync(webViewRef.value, isDeadRenderer = false)
+                }
+                webViewRef.value = null
               }
-            },
-            update = { webView ->
-              webViewRef.value = webView
-            },
-          )
-
-          DisposableEffect(Unit) {
-            onDispose {
-              webViewRef.value?.stopLoading()
-              webViewRef.value?.destroy()
-              webViewRef.value = null
             }
           }
 
@@ -651,4 +942,50 @@ private fun isLikelyVideoOrAudioStream(rawUrl: String): Boolean {
     (lower.contains("fbcdn.net") && lower.contains(".mp4")) ||
     (lower.contains("cdninstagram.com") && lower.contains(".mp4")) ||
     (lower.contains("tiktokcdn") && lower.contains("video"))
+}
+
+private fun detachAndDestroyWebViewAsync(view: WebView?, isDeadRenderer: Boolean) {
+  if (view == null) return
+  runCatching {
+    if (!isDeadRenderer) {
+      view.stopLoading()
+      view.clearHistory()
+    }
+    (view.parent as? ViewGroup)?.removeView(view)
+    view.removeAllViews()
+  }
+  // Post destroy() to avoid re-entrant teardown inside Chromium's onRenderProcessGone callback.
+  Handler(Looper.getMainLooper()).post {
+    runCatching { view.destroy() }
+  }
+}
+
+private fun isHeadlessEmulatorWithoutGpuNode(): Boolean {
+  val hardware = Build.HARDWARE.lowercase()
+  val fingerprint = Build.FINGERPRINT.lowercase()
+  val model = Build.MODEL.lowercase()
+  val product = Build.PRODUCT.lowercase()
+  val device = Build.DEVICE.lowercase()
+  val isEmulator =
+    hardware.contains("ranchu") ||
+      hardware.contains("goldfish") ||
+      hardware.contains("cutf") ||
+      hardware.contains("vsoc") ||
+      fingerprint.contains("generic") ||
+      fingerprint.contains("emulator") ||
+      model.contains("emulator") ||
+      model.contains("sdk_gphone") ||
+      product.contains("sdk_gphone") ||
+      product.contains("emulator") ||
+      product.contains("vsoc") ||
+      device.contains("emu64") ||
+      device.contains("vsoc")
+  if (!isEmulator) return false
+  val driDir = File("/dev/dri")
+  val hasUsableRenderNode =
+    runCatching {
+      driDir.exists() &&
+        (driDir.listFiles()?.any { it.name.startsWith("renderD") && it.canRead() && it.canWrite() } == true)
+    }.getOrDefault(false)
+  return !hasUsableRenderNode
 }

@@ -103,8 +103,8 @@ fun SettingsScreen(
           SettingsToggleRow(
             icon = Icons.Rounded.DarkMode,
             iconTint = SnapPurple,
-            title = if (settings.isDarkTheme) "Dark Glass Theme" else "Light Glass Theme",
-            subtitle = "Switch between Dark Navy and Light frosted glass",
+            title = if (settings.isDarkTheme) "Dark Aero Glass Theme" else "Light Aero Glass Theme",
+            subtitle = "Switch between Midnight Sapphire and Crystal Sky glass",
             checked = settings.isDarkTheme,
             onCheckedChange = onToggleDarkTheme,
             testTag = "setting_theme_switch",

@@ -54,11 +54,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
@@ -68,89 +72,168 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.ui.theme.AeroAqua
+import com.example.ui.theme.AeroDeepBlue
+import com.example.ui.theme.AeroIce
+import com.example.ui.theme.AeroSapphire
 import com.example.ui.theme.BrandGradientBrush
 import com.example.ui.theme.ErrorCrimson
 import com.example.ui.theme.JetBrainsMonoFamily
-import com.example.ui.theme.SnapOrange
-import com.example.ui.theme.SnapPurple
-import com.example.ui.theme.SnapRed
 import com.example.ui.theme.SuccessEmerald
 import com.example.ui.theme.YodaTheme
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 
+/**
+ * Classic Aero Glass atmospheric backdrop featuring deep sapphire or glacial sky gradients
+ * with gently drifting aurora light ribbons reminiscent of classic Windows Aero glass.
+ */
 @Composable
 fun PrismAtmosphericBackdrop(modifier: Modifier = Modifier) {
   val tokens = YodaTheme.glass
-  val transition = rememberInfiniteTransition(label = "snaptube_glass_backdrop")
+  val transition = rememberInfiniteTransition(label = "aero_glass_backdrop")
   val drift by
     transition.animateFloat(
       initialValue = 0f,
       targetValue = (2f * PI).toFloat(),
       animationSpec =
         infiniteRepeatable(
-          animation = tween(durationMillis = 20000, easing = LinearEasing),
+          animation = tween(durationMillis = 24000, easing = LinearEasing),
           repeatMode = RepeatMode.Restart,
         ),
-      label = "aura_drift",
+      label = "aero_drift",
     )
 
-  val orbAlpha = if (tokens.isDark) 0.17f else 0.11f
+  val glowAlpha = if (tokens.isDark) 0.24f else 0.34f
+  val ribbonAlpha = if (tokens.isDark) 0.09f else 0.22f
 
   Canvas(
     modifier =
       modifier
         .fillMaxSize()
-        .background(Brush.verticalGradient(listOf(tokens.bgTop, tokens.bgBottom)))
+        .background(
+          Brush.verticalGradient(
+            if (tokens.isDark) listOf(Color(0xFF0A1D38), Color(0xFF0D2545), Color(0xFF050F1E))
+            else listOf(Color(0xFFEAF5FF), Color(0xFFD0E7FB), Color(0xFFBCE0FA))
+          )
+        )
   ) {
     val w = size.width
     val h = size.height
 
-    val redOrb = Offset(w * (0.18f + 0.06f * cos(drift)), h * (0.12f + 0.04f * sin(drift)))
+    // Luminous top-left sky orb
+    val topOrb = Offset(w * (0.20f + 0.05f * cos(drift)), h * (0.10f + 0.03f * sin(drift)))
     drawCircle(
       brush =
         Brush.radialGradient(
-          colors = listOf(SnapRed.copy(alpha = orbAlpha), Color.Transparent),
-          center = redOrb,
-          radius = w * 0.85f,
+          colors = listOf(AeroAqua.copy(alpha = glowAlpha), Color.Transparent),
+          center = topOrb,
+          radius = w * 0.92f,
         ),
-      center = redOrb,
-      radius = w * 0.85f,
+      center = topOrb,
+      radius = w * 0.92f,
     )
 
-    val orangeOrb =
-      Offset(w * (0.85f + 0.05f * sin(drift * 0.7f)), h * (0.28f + 0.05f * cos(drift * 0.7f)))
+    // Deep sapphire bottom-right glow
+    val bottomOrb =
+      Offset(w * (0.82f + 0.04f * sin(drift * 0.8f)), h * (0.78f + 0.04f * cos(drift * 0.8f)))
     drawCircle(
       brush =
         Brush.radialGradient(
-          colors = listOf(SnapOrange.copy(alpha = orbAlpha * 0.85f), Color.Transparent),
-          center = orangeOrb,
-          radius = w * 0.72f,
+          colors = listOf(AeroSapphire.copy(alpha = glowAlpha * 0.95f), Color.Transparent),
+          center = bottomOrb,
+          radius = w * 0.95f,
         ),
-      center = orangeOrb,
-      radius = w * 0.72f,
+      center = bottomOrb,
+      radius = w * 0.95f,
     )
 
-    val purpleOrb =
-      Offset(w * (0.45f + 0.07f * cos(drift * 0.5f)), h * (0.82f + 0.05f * sin(drift * 0.5f)))
-    drawCircle(
+    // Sweeping classic Aero diagonal light ribbon
+    val shift = sin(drift * 0.6f) * h * 0.03f
+    val ribbon =
+      Path().apply {
+        moveTo(-w * 0.1f, h * 0.34f + shift)
+        cubicTo(
+          w * 0.25f,
+          h * 0.18f - shift,
+          w * 0.65f,
+          h * 0.44f + shift,
+          w * 1.1f,
+          h * 0.24f - shift,
+        )
+        lineTo(w * 1.1f, h * 0.42f - shift)
+        cubicTo(
+          w * 0.68f,
+          h * 0.60f + shift,
+          w * 0.28f,
+          h * 0.34f - shift,
+          -w * 0.1f,
+          h * 0.50f + shift,
+        )
+        close()
+      }
+    drawPath(
+      path = ribbon,
       brush =
-        Brush.radialGradient(
-          colors = listOf(SnapPurple.copy(alpha = orbAlpha * 0.9f), Color.Transparent),
-          center = purpleOrb,
-          radius = w * 0.9f,
+        Brush.horizontalGradient(
+          colors =
+            listOf(
+              Color.Transparent,
+              AeroIce.copy(alpha = ribbonAlpha),
+              Color.White.copy(alpha = ribbonAlpha * 0.85f),
+              AeroAqua.copy(alpha = ribbonAlpha * 0.7f),
+              Color.Transparent,
+            )
         ),
-      center = purpleOrb,
-      radius = w * 0.9f,
+    )
+
+    // Secondary soft crystal arc near bottom
+    val ribbon2 =
+      Path().apply {
+        moveTo(-w * 0.1f, h * 0.74f - shift)
+        cubicTo(
+          w * 0.30f,
+          h * 0.62f + shift,
+          w * 0.70f,
+          h * 0.84f - shift,
+          w * 1.1f,
+          h * 0.68f + shift,
+        )
+        lineTo(w * 1.1f, h * 0.76f + shift)
+        cubicTo(
+          w * 0.70f,
+          h * 0.90f - shift,
+          w * 0.30f,
+          h * 0.70f + shift,
+          -w * 0.1f,
+          h * 0.81f - shift,
+        )
+        close()
+      }
+    drawPath(
+      path = ribbon2,
+      brush =
+        Brush.horizontalGradient(
+          colors =
+            listOf(
+              Color.Transparent,
+              Color.White.copy(alpha = ribbonAlpha * 0.6f),
+              AeroIce.copy(alpha = ribbonAlpha * 0.5f),
+              Color.Transparent,
+            )
+        ),
     )
   }
 }
 
+/**
+ * Classic Aero Glass Card with two-tone specular top gloss sheen and dual-rim bevel border.
+ */
 @Composable
 fun GlassCard(
   modifier: Modifier = Modifier,
-  cornerRadius: Dp = 24.dp,
+  cornerRadius: Dp = 18.dp,
   elevated: Boolean = false,
   frostedModal: Boolean = false,
   borderColors: List<Color>? = null,
@@ -163,17 +246,22 @@ fun GlassCard(
   val fillBrush =
     when {
       frostedModal -> Brush.verticalGradient(listOf(tokens.modalTop, tokens.modalBottom))
-      elevated -> Brush.verticalGradient(listOf(tokens.glassElevated, tokens.glassTop))
+      elevated ->
+        Brush.verticalGradient(
+          0.0f to tokens.glassElevated,
+          0.45f to tokens.glassTop,
+          1.0f to tokens.glassBottom,
+        )
       else -> Brush.verticalGradient(listOf(tokens.glassTop, tokens.glassBottom))
     }
-  val resolvedBorders = borderColors ?: listOf(tokens.borderHighlight, tokens.borderSubtle)
-  val borderBrush = Brush.verticalGradient(colors = resolvedBorders)
+  val resolvedInnerBorders =
+    borderColors ?: listOf(tokens.borderHighlight, tokens.borderSubtle, tokens.borderHighlight.copy(alpha = 0.25f))
 
   val interactionModifier =
     if (onClick != null) {
       Modifier.clickable(
         interactionSource = remember { MutableInteractionSource() },
-        indication = ripple(color = SnapOrange.copy(alpha = 0.25f)),
+        indication = ripple(color = AeroAqua.copy(alpha = 0.25f)),
         onClick = onClick,
       )
     } else {
@@ -183,15 +271,41 @@ fun GlassCard(
   Box(
     modifier =
       modifier
+        .drawBehind {
+          if (!frostedModal) {
+            drawRoundRect(
+              color = tokens.borderOuter,
+              topLeft = Offset(0f, 1.5.dp.toPx()),
+              size = size,
+              cornerRadius = CornerRadius(cornerRadius.toPx(), cornerRadius.toPx()),
+            )
+          }
+        }
         .clip(shape)
         .background(fillBrush)
-        .border(width = 0.85.dp, brush = borderBrush, shape = shape)
+        .drawWithContent {
+          // Classic Aero upper-half glossy specular highlight band
+          drawRect(
+            brush =
+              Brush.verticalGradient(
+                0f to tokens.sheenTop,
+                0.42f to tokens.sheenMid,
+                0.43f to Color.Transparent,
+              ),
+            size = Size(size.width, size.height * 0.45f),
+          )
+          drawContent()
+        }
+        .border(width = 1.dp, brush = Brush.verticalGradient(resolvedInnerBorders), shape = shape)
         .then(interactionModifier)
         .padding(contentPadding),
     content = content,
   )
 }
 
+/**
+ * Classic Aero Glossy Sapphire-Aqua Button with signature top-half crystal sheen and inner highlight.
+ */
 @Composable
 fun PrismPrimaryButton(
   text: String,
@@ -206,47 +320,72 @@ fun PrismPrimaryButton(
   val isPressed by interactionSource.collectIsPressedAsState()
   val pressScale by
     animateFloatAsState(
-      targetValue = if (isPressed && enabled) 0.96f else 1f,
+      targetValue = if (isPressed && enabled) 0.965f else 1f,
       animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
-      label = "gradient_btn_scale",
+      label = "aero_btn_scale",
     )
 
   val pulseScale =
     if (pulse && enabled) {
-      val inf = rememberInfiniteTransition(label = "cta_pulse")
+      val inf = rememberInfiniteTransition(label = "aero_cta_pulse")
       val anim by
         inf.animateFloat(
           initialValue = 1f,
-          targetValue = 1.022f,
+          targetValue = 1.018f,
           animationSpec =
             infiniteRepeatable(
-              animation = tween(1200, easing = FastOutSlowInEasing),
+              animation = tween(1400, easing = FastOutSlowInEasing),
               repeatMode = RepeatMode.Reverse,
             ),
-          label = "cta_pulse_scale",
+          label = "aero_cta_pulse_scale",
         )
       anim
     } else 1f
 
-  val shape = RoundedCornerShape(999.dp)
+  val shape = RoundedCornerShape(14.dp)
   val bgBrush =
     if (enabled) BrandGradientBrush
-    else Brush.linearGradient(listOf(tokens.trackColor, tokens.trackColor))
+    else Brush.verticalGradient(listOf(tokens.trackColor, tokens.trackColor))
 
   Box(
     modifier =
       modifier
         .scale(pressScale * pulseScale)
-        .heightIn(min = 50.dp)
+        .heightIn(min = 48.dp)
         .clip(shape)
         .background(bgBrush)
+        .drawWithContent {
+          if (enabled) {
+            // Iconic glossy top sheen band
+            drawRect(
+              brush =
+                Brush.verticalGradient(
+                  colors = listOf(Color.White.copy(alpha = 0.52f), Color.White.copy(alpha = 0.14f))
+                ),
+              size = Size(size.width, size.height * 0.48f),
+            )
+          }
+          drawContent()
+        }
+        .border(
+          width = 1.dp,
+          brush =
+            Brush.verticalGradient(
+              if (enabled) {
+                listOf(Color.White.copy(alpha = 0.85f), AeroDeepBlue.copy(alpha = 0.65f))
+              } else {
+                listOf(tokens.borderSubtle, tokens.borderSubtle)
+              }
+            ),
+          shape = shape,
+        )
         .clickable(
           enabled = enabled,
           interactionSource = interactionSource,
-          indication = ripple(color = Color.White.copy(alpha = 0.28f)),
+          indication = ripple(color = Color.White.copy(alpha = 0.35f)),
           onClick = onClick,
         )
-        .padding(horizontal = 20.dp, vertical = 13.dp),
+        .padding(horizontal = 18.dp, vertical = 12.dp),
     contentAlignment = Alignment.Center,
   ) {
     Row(
@@ -261,7 +400,7 @@ fun PrismPrimaryButton(
         text = text,
         style = MaterialTheme.typography.labelLarge,
         color = if (enabled) Color.White else tokens.textMuted,
-        fontWeight = FontWeight.SemiBold,
+        fontWeight = FontWeight.Bold,
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
       )
@@ -269,13 +408,16 @@ fun PrismPrimaryButton(
   }
 }
 
+/**
+ * Classic Aero frosted action chip / tab pill with subtle top gloss highlight.
+ */
 @Composable
 fun GlassActionChip(
   text: String,
   onClick: () -> Unit,
   modifier: Modifier = Modifier,
   selected: Boolean = false,
-  accentColor: Color = SnapRed,
+  accentColor: Color = AeroAqua,
   leadingIcon: (@Composable () -> Unit)? = null,
 ) {
   val tokens = YodaTheme.glass
@@ -285,20 +427,23 @@ fun GlassActionChip(
     animateFloatAsState(
       targetValue = if (isPressed) 0.96f else 1f,
       animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
-      label = "chip_scale",
+      label = "aero_chip_scale",
     )
 
-  val shape = RoundedCornerShape(999.dp)
+  val shape = RoundedCornerShape(12.dp)
   val bgBrush =
     if (selected) {
-      Brush.linearGradient(
-        listOf(accentColor.copy(alpha = 0.28f), SnapPurple.copy(alpha = 0.20f))
+      Brush.verticalGradient(
+        listOf(accentColor.copy(alpha = 0.42f), AeroDeepBlue.copy(alpha = 0.32f))
       )
     } else {
-      Brush.linearGradient(listOf(tokens.glassTop, tokens.glassBottom))
+      Brush.verticalGradient(listOf(tokens.glassTop, tokens.glassBottom))
     }
-  val borderColor =
-    if (selected) accentColor.copy(alpha = 0.72f) else tokens.borderSubtle
+  val borderBrush =
+    Brush.verticalGradient(
+      if (selected) listOf(Color.White.copy(alpha = 0.78f), accentColor.copy(alpha = 0.75f))
+      else listOf(tokens.borderHighlight.copy(alpha = 0.7f), tokens.borderSubtle)
+    )
 
   Row(
     modifier =
@@ -307,13 +452,23 @@ fun GlassActionChip(
         .heightIn(min = 48.dp)
         .clip(shape)
         .background(bgBrush)
-        .border(0.9.dp, borderColor, shape)
+        .drawWithContent {
+          drawRect(
+            brush =
+              Brush.verticalGradient(
+                listOf(Color.White.copy(alpha = if (selected) 0.28f else 0.16f), Color.Transparent)
+              ),
+            size = Size(size.width, size.height * 0.45f),
+          )
+          drawContent()
+        }
+        .border(1.dp, borderBrush, shape)
         .clickable(
           interactionSource = interactionSource,
-          indication = ripple(color = accentColor.copy(alpha = 0.25f)),
+          indication = ripple(color = accentColor.copy(alpha = 0.28f)),
           onClick = onClick,
         )
-        .padding(horizontal = 16.dp, vertical = 10.dp),
+        .padding(horizontal = 14.dp, vertical = 10.dp),
     verticalAlignment = Alignment.CenterVertically,
     horizontalArrangement = Arrangement.Center,
   ) {
@@ -324,8 +479,8 @@ fun GlassActionChip(
     Text(
       text = text,
       style = MaterialTheme.typography.labelLarge,
-      color = if (selected) tokens.textPrimary else tokens.textSecondary,
-      fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+      color = if (selected) Color.White.takeIf { tokens.isDark } ?: tokens.textPrimary else tokens.textSecondary,
+      fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
       maxLines = 1,
       overflow = TextOverflow.Ellipsis,
     )
@@ -335,22 +490,24 @@ fun GlassActionChip(
 @Composable
 fun GlassBadge(
   text: String,
-  accentColor: Color = SnapOrange,
+  accentColor: Color = AeroAqua,
   modifier: Modifier = Modifier,
 ) {
   val tokens = YodaTheme.glass
   Surface(
     modifier = modifier,
-    shape = RoundedCornerShape(999.dp),
-    color = accentColor.copy(alpha = if (tokens.isDark) 0.16f else 0.12f),
-    border = BorderStroke(0.75.dp, accentColor.copy(alpha = 0.45f)),
+    shape = RoundedCornerShape(8.dp),
+    color = accentColor.copy(alpha = if (tokens.isDark) 0.24f else 0.15f),
+    border = BorderStroke(0.85.dp, accentColor.copy(alpha = 0.62f)),
   ) {
     Text(
       text = text,
       style = MaterialTheme.typography.labelSmall,
       color = if (tokens.isDark) Color.White else accentColor,
       fontWeight = FontWeight.SemiBold,
-      modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+      maxLines = 1,
+      overflow = TextOverflow.Ellipsis,
+      modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp),
     )
   }
 }
@@ -359,7 +516,7 @@ fun GlassBadge(
 fun CircularTaskProgressRing(
   progress: Float,
   percentageText: String,
-  accentColor: Color = SnapOrange,
+  accentColor: Color = AeroAqua,
   modifier: Modifier = Modifier,
 ) {
   val tokens = YodaTheme.glass
@@ -370,7 +527,7 @@ fun CircularTaskProgressRing(
       label = "task_ring_anim",
     )
 
-  Box(modifier = modifier.size(52.dp), contentAlignment = Alignment.Center) {
+  Box(modifier = modifier.size(54.dp), contentAlignment = Alignment.Center) {
     Canvas(modifier = Modifier.fillMaxSize()) {
       val stroke = 4.5.dp.toPx()
       val inset = stroke / 2f
@@ -385,7 +542,7 @@ fun CircularTaskProgressRing(
         style = Stroke(width = stroke, cap = StrokeCap.Round),
       )
       drawArc(
-        brush = Brush.sweepGradient(listOf(SnapRed, accentColor, SnapPurple, SnapRed)),
+        brush = Brush.sweepGradient(listOf(AeroSapphire, accentColor, AeroIce, AeroSapphire)),
         startAngle = -90f,
         sweepAngle = (animatedProgress * 360f).coerceAtLeast(10f),
         useCenter = false,
@@ -426,7 +583,7 @@ fun AnimatedDownloadRing(
     animateFloatAsState(
       targetValue = progress.coerceIn(0f, 1f),
       animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
-      label = "snaptube_download_arc",
+      label = "aero_download_arc",
     )
 
   val errorShake = remember { Animatable(0f) }
@@ -470,7 +627,7 @@ fun AnimatedDownloadRing(
               else (animatedProgress * 360f).coerceAtLeast(10f)
 
             drawArc(
-              brush = Brush.sweepGradient(listOf(SnapRed, SnapOrange, SnapPurple, SnapRed)),
+              brush = Brush.sweepGradient(listOf(AeroSapphire, AeroAqua, AeroIce, AeroSapphire)),
               startAngle = -90f,
               sweepAngle = sweep,
               useCenter = false,
@@ -486,7 +643,7 @@ fun AnimatedDownloadRing(
                 x = center.x + radius * cos(tipAngleRad),
                 y = center.y + radius * sin(tipAngleRad),
               )
-            drawCircle(color = Color.White, radius = strokePx * 0.45f, center = tipOffset)
+            drawCircle(color = Color.White, radius = strokePx * 0.48f, center = tipOffset)
           }
 
           RingVisualState.SUCCESS -> {
@@ -539,7 +696,7 @@ fun AnimatedDownloadRing(
                 Text(
                   text = speedLabel,
                   style = MaterialTheme.typography.labelMedium,
-                  color = SnapOrange,
+                  color = AeroAqua,
                 )
               }
             }
@@ -548,16 +705,17 @@ fun AnimatedDownloadRing(
           RingVisualState.SUCCESS -> {
             Box(
               modifier =
-                Modifier.size(60.dp)
+                Modifier.size(62.dp)
                   .clip(CircleShape)
-                  .background(SuccessEmerald.copy(alpha = 0.18f)),
+                  .background(SuccessEmerald.copy(alpha = 0.22f))
+                  .border(1.dp, SuccessEmerald.copy(alpha = 0.7f), CircleShape),
               contentAlignment = Alignment.Center,
             ) {
               Icon(
                 imageVector = Icons.Rounded.Check,
                 contentDescription = "Complete",
                 tint = SuccessEmerald,
-                modifier = Modifier.size(32.dp),
+                modifier = Modifier.size(34.dp),
               )
             }
           }
@@ -565,16 +723,17 @@ fun AnimatedDownloadRing(
           RingVisualState.ERROR -> {
             Box(
               modifier =
-                Modifier.size(60.dp)
+                Modifier.size(62.dp)
                   .clip(CircleShape)
-                  .background(ErrorCrimson.copy(alpha = 0.18f)),
+                  .background(ErrorCrimson.copy(alpha = 0.22f))
+                  .border(1.dp, ErrorCrimson.copy(alpha = 0.7f), CircleShape),
               contentAlignment = Alignment.Center,
             ) {
               Icon(
                 imageVector = Icons.Rounded.Close,
                 contentDescription = "Failed",
                 tint = ErrorCrimson,
-                modifier = Modifier.size(32.dp),
+                modifier = Modifier.size(34.dp),
               )
             }
           }

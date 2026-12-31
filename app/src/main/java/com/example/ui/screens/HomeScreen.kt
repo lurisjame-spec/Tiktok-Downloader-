@@ -29,7 +29,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AddLink
 import androidx.compose.material.icons.rounded.CameraAlt
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentPaste
@@ -74,10 +73,10 @@ import com.example.ui.components.GlassActionChip
 import com.example.ui.components.GlassBadge
 import com.example.ui.components.GlassCard
 import com.example.ui.components.PrismPrimaryButton
+import com.example.ui.theme.AeroAqua
+import com.example.ui.theme.AeroIce
+import com.example.ui.theme.AeroSapphire
 import com.example.ui.theme.BrandGradientBrush
-import com.example.ui.theme.SnapOrange
-import com.example.ui.theme.SnapPurple
-import com.example.ui.theme.SnapRed
 import com.example.ui.theme.YodaTheme
 import com.example.ui.viewmodel.DownloaderUiState
 import com.example.util.Formatters
@@ -97,7 +96,6 @@ fun HomeScreen(
   onSubmitSearchOrLink: () -> Unit,
   onAnalyzeDirectUrl: (String) -> Unit,
   onOpenPlatformInBrowser: (String) -> Unit,
-  onOpenBulkImport: () -> Unit,
   onOpenSettings: () -> Unit,
   onRetryTrending: () -> Unit,
   onShowMessage: (String) -> Unit,
@@ -108,11 +106,11 @@ fun HomeScreen(
   val tokens = YodaTheme.glass
 
   val shortcuts = listOf(
-    PlatformShortcut("YouTube", MediaPlatform.YOUTUBE, Icons.Rounded.PlayCircleFilled, SnapRed),
-    PlatformShortcut("TikTok", MediaPlatform.TIKTOK, Icons.Rounded.MusicNote, Color(0xFF25F4EE)),
+    PlatformShortcut("YouTube", MediaPlatform.YOUTUBE, Icons.Rounded.PlayCircleFilled, Color(0xFFFF3B30)),
+    PlatformShortcut("TikTok", MediaPlatform.TIKTOK, Icons.Rounded.MusicNote, AeroAqua),
     PlatformShortcut("Facebook", MediaPlatform.FACEBOOK, Icons.Rounded.ThumbUp, Color(0xFF1877F2)),
-    PlatformShortcut("Instagram", MediaPlatform.INSTAGRAM, Icons.Rounded.CameraAlt, SnapOrange),
-    PlatformShortcut("Chrome Web", MediaPlatform.CHROME_WEB, Icons.Rounded.Public, SnapPurple),
+    PlatformShortcut("Instagram", MediaPlatform.INSTAGRAM, Icons.Rounded.CameraAlt, Color(0xFFE1306C)),
+    PlatformShortcut("Web Video", MediaPlatform.CHROME_WEB, Icons.Rounded.Public, AeroSapphire),
   )
 
   val feedList =
@@ -121,10 +119,10 @@ fun HomeScreen(
   Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
     LazyColumn(
       modifier = Modifier.widthIn(max = 640.dp).fillMaxSize(),
-      contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 14.dp, bottom = 104.dp),
+      contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 104.dp),
       verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-      // Top App Logo & Profile Icon
+      // Classic Aero Top Header with Logo & Settings Avatar
       item {
         Row(
           modifier = Modifier.fillMaxWidth(),
@@ -133,16 +131,16 @@ fun HomeScreen(
         ) {
           Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
           ) {
             Image(
               painter = painterResource(id = R.drawable.ic_yodasave_foreground_1796450972331),
               contentDescription = "YodaSave logo",
               contentScale = ContentScale.Crop,
               modifier =
-                Modifier.size(40.dp)
+                Modifier.size(44.dp)
                   .clip(RoundedCornerShape(12.dp))
-                  .border(1.dp, BrandGradientBrush, RoundedCornerShape(12.dp)),
+                  .border(1.2.dp, Color.White.copy(alpha = 0.72f), RoundedCornerShape(12.dp)),
             )
             Column {
               Text(
@@ -152,9 +150,9 @@ fun HomeScreen(
                 fontWeight = FontWeight.Bold,
               )
               Text(
-                text = "HD Video & Audio Saver",
+                text = "Classic Aero · HD Video & Audio",
                 style = MaterialTheme.typography.labelSmall,
-                color = tokens.textMuted,
+                color = if (tokens.isDark) AeroIce else AeroSapphire,
               )
             }
           }
@@ -162,9 +160,9 @@ fun HomeScreen(
           Box(
             modifier =
               Modifier.size(48.dp)
-                .clip(CircleShape)
-                .background(tokens.glassElevated)
-                .border(1.dp, tokens.borderHighlight, CircleShape)
+                .clip(RoundedCornerShape(14.dp))
+                .background(Brush.verticalGradient(listOf(tokens.glassElevated, tokens.glassBottom)))
+                .border(1.dp, tokens.borderHighlight, RoundedCornerShape(14.dp))
                 .clickable(onClick = onOpenSettings)
                 .testTag("home_profile_button"),
             contentAlignment = Alignment.Center,
@@ -179,9 +177,9 @@ fun HomeScreen(
         }
       }
 
-      // Large Search Bar + Prominent Paste Link Button
+      // Aero Glass Link Bar + Full-Width Glossy Paste Link Button (Bulk removed)
       item {
-        GlassCard(elevated = true, cornerRadius = 26.dp) {
+        GlassCard(elevated = true, cornerRadius = 20.dp) {
           Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             OutlinedTextField(
               value = uiState.urlInput,
@@ -199,7 +197,7 @@ fun HomeScreen(
                 Icon(
                   imageVector = Icons.Rounded.Search,
                   contentDescription = null,
-                  tint = SnapOrange,
+                  tint = AeroAqua,
                 )
               },
               trailingIcon = {
@@ -226,22 +224,22 @@ fun HomeScreen(
                     Icon(
                       imageVector = Icons.Rounded.Download,
                       contentDescription = "Analyze link or search",
-                      tint = SnapRed,
+                      tint = AeroAqua,
                     )
                   }
                 }
               },
               singleLine = true,
-              shape = RoundedCornerShape(999.dp),
+              shape = RoundedCornerShape(14.dp),
               colors =
                 OutlinedTextFieldDefaults.colors(
-                  focusedBorderColor = SnapOrange.copy(alpha = 0.75f),
+                  focusedBorderColor = AeroAqua,
                   unfocusedBorderColor = tokens.borderSubtle,
-                  focusedContainerColor = tokens.glassTop,
-                  unfocusedContainerColor = tokens.glassBottom,
+                  focusedContainerColor = tokens.glassTop.copy(alpha = if (tokens.isDark) 0.16f else 0.72f),
+                  unfocusedContainerColor = tokens.glassBottom.copy(alpha = if (tokens.isDark) 0.25f else 0.55f),
                   focusedTextColor = tokens.textPrimary,
                   unfocusedTextColor = tokens.textPrimary,
-                  cursorColor = SnapOrange,
+                  cursorColor = AeroAqua,
                 ),
               keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
               keyboardActions =
@@ -253,53 +251,39 @@ fun HomeScreen(
                 ),
             )
 
-            Row(
-              modifier = Modifier.fillMaxWidth(),
-              horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-              PrismPrimaryButton(
-                text = stringResource(R.string.btn_paste_link),
-                onClick = {
-                  keyboard?.hide()
-                  val clipboard =
-                    context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                  val clipText =
-                    clipboard.primaryClip?.getItemAt(0)?.coerceToText(context)?.toString()?.trim()
-                  if (!clipText.isNullOrBlank()) {
-                    onUrlChanged(clipText)
-                    onAnalyzeDirectUrl(clipText)
-                  } else if (uiState.urlInput.isNotBlank()) {
-                    onSubmitSearchOrLink()
-                  } else {
-                    onShowMessage("Clipboard is empty. Copy a video link first.")
-                  }
-                },
-                modifier = Modifier.weight(1.25f).testTag("prominent_paste_button"),
-                leadingIcon = {
-                  Icon(
-                    imageVector = Icons.Rounded.ContentPaste,
-                    contentDescription = null,
-                    tint = Color.White,
-                    modifier = Modifier.size(18.dp),
-                  )
-                },
-              )
+            PrismPrimaryButton(
+              text = stringResource(R.string.btn_paste_link),
+              onClick = {
+                keyboard?.hide()
+                val clipText =
+                  runCatching {
+                    val clipboard =
+                      context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                    val clip = clipboard?.primaryClip
+                    if (clip != null && clip.itemCount > 0) {
+                      clip.getItemAt(0)?.coerceToText(context)?.toString()?.trim()
+                    } else null
+                  }.getOrNull()
 
-              GlassActionChip(
-                text = "Bulk +",
-                onClick = onOpenBulkImport,
-                accentColor = SnapPurple,
-                modifier = Modifier.weight(0.75f).testTag("home_bulk_button"),
-                leadingIcon = {
-                  Icon(
-                    imageVector = Icons.Rounded.AddLink,
-                    contentDescription = null,
-                    tint = SnapPurple,
-                    modifier = Modifier.size(18.dp),
-                  )
-                },
-              )
-            }
+                if (!clipText.isNullOrBlank()) {
+                  onUrlChanged(clipText)
+                  onAnalyzeDirectUrl(clipText)
+                } else if (uiState.urlInput.isNotBlank()) {
+                  onSubmitSearchOrLink()
+                } else {
+                  onShowMessage("Clipboard is empty. Copy a video link first.")
+                }
+              },
+              modifier = Modifier.fillMaxWidth().testTag("prominent_paste_button"),
+              leadingIcon = {
+                Icon(
+                  imageVector = Icons.Rounded.ContentPaste,
+                  contentDescription = null,
+                  tint = Color.White,
+                  modifier = Modifier.size(18.dp),
+                )
+              },
+            )
           }
         }
       }
@@ -311,6 +295,7 @@ fun HomeScreen(
             text = "Supported Platforms",
             style = MaterialTheme.typography.titleMedium,
             color = tokens.textPrimary,
+            fontWeight = FontWeight.SemiBold,
           )
           Row(
             modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
@@ -318,7 +303,7 @@ fun HomeScreen(
           ) {
             shortcuts.forEach { shortcut ->
               GlassCard(
-                cornerRadius = 20.dp,
+                cornerRadius = 16.dp,
                 contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
                 onClick = { onOpenPlatformInBrowser(shortcut.platform.homeUrl) },
                 modifier = Modifier.testTag("platform_shortcut_${shortcut.platform.name}"),
@@ -332,8 +317,8 @@ fun HomeScreen(
                     modifier =
                       Modifier.size(40.dp)
                         .clip(CircleShape)
-                        .background(shortcut.tint.copy(alpha = 0.16f))
-                        .border(0.85.dp, shortcut.tint.copy(alpha = 0.55f), CircleShape),
+                        .background(shortcut.tint.copy(alpha = 0.20f))
+                        .border(1.dp, shortcut.tint.copy(alpha = 0.65f), CircleShape),
                     contentAlignment = Alignment.Center,
                   ) {
                     Icon(
@@ -375,10 +360,10 @@ fun HomeScreen(
             GlassActionChip(
               text = "Trending",
               onClick = onClearSearch,
-              accentColor = SnapOrange,
+              accentColor = AeroAqua,
             )
           } else {
-            IconButton(onClick = onRetryTrending, modifier = Modifier.size(48.dp)) {
+            IconButton(onClick = onRetryTrending) {
               Icon(
                 imageVector = Icons.Rounded.Refresh,
                 contentDescription = "Refresh trending feed",
@@ -399,7 +384,7 @@ fun HomeScreen(
               verticalAlignment = Alignment.CenterVertically,
             ) {
               CircularProgressIndicator(
-                color = SnapOrange,
+                color = AeroAqua,
                 strokeWidth = 2.5.dp,
                 modifier = Modifier.size(24.dp),
               )
@@ -423,7 +408,7 @@ fun HomeScreen(
               Icon(
                 imageVector = Icons.Rounded.Language,
                 contentDescription = null,
-                tint = SnapOrange,
+                tint = AeroAqua,
                 modifier = Modifier.size(36.dp),
               )
               Text(
@@ -442,7 +427,7 @@ fun HomeScreen(
                 GlassActionChip(
                   text = "Open Browser",
                   selected = true,
-                  accentColor = SnapPurple,
+                  accentColor = AeroSapphire,
                   onClick = {
                     val q = uiState.urlInput.trim()
                     val target =
@@ -474,8 +459,8 @@ private fun TrendingVideoCard(
 ) {
   val tokens = YodaTheme.glass
   GlassCard(
-    cornerRadius = 24.dp,
-    contentPadding = PaddingValues(12.dp),
+    cornerRadius = 18.dp,
+    contentPadding = PaddingValues(10.dp),
     onClick = onClick,
     modifier = Modifier.fillMaxWidth().testTag("trending_card_${item.id}"),
   ) {
@@ -484,7 +469,7 @@ private fun TrendingVideoCard(
         modifier =
           Modifier.fillMaxWidth()
             .aspectRatio(16f / 9f)
-            .clip(RoundedCornerShape(16.dp))
+            .clip(RoundedCornerShape(12.dp))
             .background(tokens.bgTop)
       ) {
         AsyncImage(
@@ -506,13 +491,13 @@ private fun TrendingVideoCard(
           GlassBadge(
             text = Formatters.formatDuration(item.durationSeconds),
             accentColor = Color.White,
-            modifier = Modifier.align(Alignment.BottomEnd).padding(10.dp),
+            modifier = Modifier.align(Alignment.BottomEnd).padding(8.dp),
           )
         }
         GlassBadge(
           text = item.platform.displayName,
-          accentColor = SnapRed,
-          modifier = Modifier.align(Alignment.TopStart).padding(10.dp),
+          accentColor = AeroSapphire,
+          modifier = Modifier.align(Alignment.TopStart).padding(8.dp),
         )
       }
 
@@ -544,8 +529,9 @@ private fun TrendingVideoCard(
         Box(
           modifier =
             Modifier.size(48.dp)
-              .clip(CircleShape)
-              .background(BrandGradientBrush),
+              .clip(RoundedCornerShape(14.dp))
+              .background(BrandGradientBrush)
+              .border(1.dp, Color.White.copy(alpha = 0.65f), RoundedCornerShape(14.dp)),
           contentAlignment = Alignment.Center,
         ) {
           Icon(

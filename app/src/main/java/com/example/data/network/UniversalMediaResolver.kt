@@ -31,11 +31,16 @@ class UniversalMediaResolver(
 
   private data class InnerTubeClientProfile(
     val clientName: String,
+    val clientNameId: String,
     val clientVersion: String,
     val userAgent: String,
     val extraClientFields: Map<String, Any> = emptyMap(),
     val thirdPartyEmbedUrl: String? = null,
+    val sendWebOrigin: Boolean = false,
   )
+
+  @Volatile private var cachedVisitorData: String? = null
+  @Volatile private var cachedVisitorDataAtMs: Long = 0L
 
   companion object {
     private const val MOBILE_UA =
@@ -72,34 +77,68 @@ class UniversalMediaResolver(
       listOf(
         InnerTubeClientProfile(
           clientName = "ANDROID_VR",
-          clientVersion = "1.60.19",
+          clientNameId = "28",
+          clientVersion = "1.61.48",
           userAgent =
-            "com.google.android.apps.youtube.vr.oculus/1.60.19 (Linux; U; Android 14; en_US; Quest 3; Build/UP1A.231005.007.A1)",
-          extraClientFields = mapOf("osName" to "Android", "osVersion" to "14", "androidSdkVersion" to 34),
-        ),
-        InnerTubeClientProfile(
-          clientName = "ANDROID",
-          clientVersion = "19.29.37",
-          userAgent = "com.google.android.youtube/19.29.37 (Linux; U; Android 14) gzip",
-          extraClientFields = mapOf("osName" to "Android", "osVersion" to "14", "androidSdkVersion" to 34),
+            "com.google.android.apps.youtube.vr.oculus/1.61.48 (Linux; U; Android 14; en_US; Quest 3; Build/UP1A.231005.007.A1) gzip",
+          extraClientFields =
+            mapOf(
+              "deviceMake" to "Oculus",
+              "deviceModel" to "Quest 3",
+              "osName" to "Android",
+              "osVersion" to "14",
+              "androidSdkVersion" to 34,
+            ),
         ),
         InnerTubeClientProfile(
           clientName = "IOS",
-          clientVersion = "19.29.1",
-          userAgent = "com.google.ios.youtube/19.29.1 (iPhone16,2; U; CPU iOS 17_5_1 like Mac OS X)",
+          clientNameId = "5",
+          clientVersion = "20.10.4",
+          userAgent = "com.google.ios.youtube/20.10.4 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X)",
           extraClientFields =
             mapOf(
               "deviceMake" to "Apple",
               "deviceModel" to "iPhone16,2",
               "osName" to "iPhone",
-              "osVersion" to "17.5.1.21F90",
+              "osVersion" to "18.3.2.22D82",
             ),
         ),
         InnerTubeClientProfile(
+          clientName = "ANDROID",
+          clientNameId = "3",
+          clientVersion = "20.10.38",
+          userAgent = "com.google.android.youtube/20.10.38 (Linux; U; Android 14) gzip",
+          extraClientFields =
+            mapOf(
+              "deviceMake" to "Google",
+              "deviceModel" to "Pixel 8",
+              "osName" to "Android",
+              "osVersion" to "14",
+              "androidSdkVersion" to 34,
+            ),
+        ),
+        InnerTubeClientProfile(
+          clientName = "ANDROID_TESTSUITE",
+          clientNameId = "30",
+          clientVersion = "1.9",
+          userAgent = "com.google.android.youtube/19.29.37 (Linux; U; Android 14) gzip",
+          extraClientFields = mapOf("osName" to "Android", "osVersion" to "14", "androidSdkVersion" to 34),
+        ),
+        InnerTubeClientProfile(
+          clientName = "MWEB",
+          clientNameId = "2",
+          clientVersion = "2.20250214.01.00",
+          userAgent = MOBILE_UA,
+          extraClientFields = mapOf("platform" to "MOBILE"),
+          sendWebOrigin = true,
+        ),
+        InnerTubeClientProfile(
           clientName = "TVHTML5_SIMPLY_EMBEDDED_PLAYER",
+          clientNameId = "85",
           clientVersion = "2.0",
           userAgent = DESKTOP_UA,
           thirdPartyEmbedUrl = "https://www.youtube.com",
+          sendWebOrigin = true,
         ),
       )
 
@@ -498,22 +537,56 @@ class UniversalMediaResolver(
       ?.let { collectYouTubeVideoRenderers(it) }
   }
 
+  private fun fetchVisitorData(): String? {
+    val now = System.currentTimeMillis()
+    val cached = cachedVisitorData
+    if (!cached.isNullOrBlank() && now - cachedVisitorDataAtMs < 30 * 60_000L) {
+      return cached
+    }
+    val extracted =
+      try {
+        val req =
+          Request.Builder()
+            .url("https://www.youtube.com/sw.js_data")
+            .header("User-Agent", DESKTOP_UA)
+            .header("Accept", "*/*")
+            .build()
+        client.newCall(req).execute().use { resp ->
+          if (!resp.isSuccessful) return@use null
+          val raw = resp.body?.string().orEmpty()
+          // Look for the visitorData token (base64url string typically starting with Cgt)
+          Regex(""""(Cgt[A-Za-z0-9_%-]{20,})"""").find(raw)?.groupValues?.getOrNull(1)
+        }
+      } catch (_: Exception) {
+        null
+      }
+    if (!extracted.isNullOrBlank()) {
+      cachedVisitorData = extracted
+      cachedVisitorDataAtMs = now
+    }
+    return extracted ?: cached
+  }
+
   private fun postYouTubeInnerTubeJson(
     endpoint: String,
     jsonPayload: String,
     userAgent: String,
+    extraHeaders: Map<String, String> = emptyMap(),
+    sendWebOrigin: Boolean = true,
   ): JSONObject? {
     return try {
-      val req =
+      val builder =
         Request.Builder()
           .url(endpoint)
           .post(jsonPayload.toRequestBody(JSON_MEDIA_TYPE))
           .header("User-Agent", userAgent)
           .header("Content-Type", "application/json")
-          .header("Origin", "https://www.youtube.com")
-          .header("Referer", "https://www.youtube.com/")
-          .build()
-      client.newCall(req).execute().use { resp ->
+      if (sendWebOrigin) {
+        builder.header("Origin", "https://www.youtube.com")
+        builder.header("Referer", "https://www.youtube.com/")
+      }
+      extraHeaders.forEach { (k, v) -> builder.header(k, v) }
+      client.newCall(builder.build()).execute().use { resp ->
         if (!resp.isSuccessful) return null
         val body = resp.body?.string() ?: return null
         JSONObject(body)
@@ -680,7 +753,11 @@ class UniversalMediaResolver(
     var duration = 0
     val streamOptions = mutableListOf<MediaStreamOption>()
 
-    // 1. Direct YouTube InnerTube Player API (ANDROID_VR, ANDROID, IOS, TVHTML5_SIMPLY_EMBEDDED_PLAYER)
+    val visitorData = fetchVisitorData()
+    var lastPlayabilityReason: String? = null
+    var hlsFallback: TikTokMediaMetadata? = null
+
+    // 1. Direct YouTube InnerTube Player API (ANDROID_VR, IOS, ANDROID, ANDROID_TESTSUITE, MWEB, TVHTML5)
     for (profile in INNERTUBE_PLAYER_PROFILES) {
       val clientJson =
         JSONObject()
@@ -688,6 +765,9 @@ class UniversalMediaResolver(
           .put("clientVersion", profile.clientVersion)
           .put("hl", "en")
           .put("gl", "US")
+      if (!visitorData.isNullOrBlank()) {
+        clientJson.put("visitorData", visitorData)
+      }
       profile.extraClientFields.forEach { (k, v) -> clientJson.put(k, v) }
 
       val contextJson = JSONObject().put("client", clientJson)
@@ -703,18 +783,62 @@ class UniversalMediaResolver(
           .put("racyCheckOk", true)
           .toString()
 
+      val extraHeaders = buildMap {
+        put("X-YouTube-Client-Name", profile.clientNameId)
+        put("X-YouTube-Client-Version", profile.clientVersion)
+        if (!visitorData.isNullOrBlank()) {
+          put("X-Goog-Visitor-Id", visitorData)
+        }
+      }
+
       val playerRoot =
         postYouTubeInnerTubeJson(
-          "https://www.youtube.com/youtubei/v1/player?prettyPrint=false",
-          payload,
-          profile.userAgent,
+          endpoint = "https://www.youtube.com/youtubei/v1/player?prettyPrint=false",
+          jsonPayload = payload,
+          userAgent = profile.userAgent,
+          extraHeaders = extraHeaders,
+          sendWebOrigin = profile.sendWebOrigin,
         ) ?: continue
 
-      val parsed = parseInnerTubePlayerResponse(playerRoot, videoId, canonical)
-      if (parsed != null && parsed.streamOptions.isNotEmpty()) {
-        return Result.success(parsed)
+      val playability = playerRoot.optJSONObject("playabilityStatus")
+      val playStatus = playability?.optString("status").orEmpty()
+      if (playStatus.isNotEmpty() && playStatus != "OK") {
+        val reason = playability?.optString("reason")?.takeIf { it.isNotBlank() }
+        if (reason != null && lastPlayabilityReason == null) {
+          lastPlayabilityReason = reason
+        }
       }
+
+      val streamHeaders = buildMap {
+        put("Accept-Encoding", "identity")
+        if (profile.sendWebOrigin) {
+          put("Origin", "https://www.youtube.com")
+          put("Referer", "https://www.youtube.com/")
+        }
+      }
+
+      val parsed =
+        parseInnerTubePlayerResponse(
+          root = playerRoot,
+          videoId = videoId,
+          canonicalUrl = canonical,
+          streamUserAgent = profile.userAgent,
+          streamHeaders = streamHeaders,
+        )
       if (parsed != null) {
+        val hasDirectMp4 = parsed.streamOptions.any { !it.url.contains(".m3u8") }
+        val hasMuxed = parsed.streamOptions.any { !it.format.isAudio && it.isMuxed }
+        if (hasMuxed || (hasDirectMp4 && profile.clientName == "ANDROID_VR")) {
+          return Result.success(parsed)
+        }
+        if (hasDirectMp4) {
+          // Keep as best candidate while still checking if another client gives muxed audio+video
+          if (hlsFallback == null || parsed.streamOptions.size > hlsFallback.streamOptions.size) {
+            hlsFallback = parsed
+          }
+        } else if (hlsFallback == null && parsed.streamOptions.isNotEmpty()) {
+          hlsFallback = parsed
+        }
         title = parsed.title
         author = parsed.authorName
         coverUrl = parsed.coverUrl ?: coverUrl
@@ -722,12 +846,27 @@ class UniversalMediaResolver(
       }
     }
 
+    // Prefer returning any working direct MP4 or HLS stream before falling back to HTML/third-party hosts
+    hlsFallback?.let { return Result.success(it) }
+
     // 2. Direct YouTube Watch Page HTML (ytInitialPlayerResponse)
     fetchPageHtml("https://www.youtube.com/watch?v=$videoId&hl=en&bpctr=9999999999&has_verified=1", DESKTOP_UA)
       ?.let { html ->
         extractBalancedJsonObject(html, Regex("""(?:var\s+)?ytInitialPlayerResponse\s*="""))
           ?.let { playerRoot ->
-            val parsed = parseInnerTubePlayerResponse(playerRoot, videoId, canonical)
+            val parsed =
+              parseInnerTubePlayerResponse(
+                root = playerRoot,
+                videoId = videoId,
+                canonicalUrl = canonical,
+                streamUserAgent = DESKTOP_UA,
+                streamHeaders =
+                  mapOf(
+                    "Accept-Encoding" to "identity",
+                    "Origin" to "https://www.youtube.com",
+                    "Referer" to "https://www.youtube.com/",
+                  ),
+              )
             if (parsed != null && parsed.streamOptions.isNotEmpty()) {
               return Result.success(parsed)
             }
@@ -767,10 +906,12 @@ class UniversalMediaResolver(
                   MediaStreamOption(
                     format = format,
                     resolutionTag = format.resolutionLabel,
-                    codecInfo = if (videoOnly) "MP4 Video" else "MP4",
+                    codecInfo = if (videoOnly) "Video Only" else "MP4 + Audio",
                     url = streamUrl,
                     sizeBytes = size,
                     isWatermarkFree = true,
+                    isMuxed = !videoOnly,
+                    userAgent = MOBILE_UA,
                   )
               }
             }
@@ -850,16 +991,18 @@ class UniversalMediaResolver(
     }
 
     if (streamOptions.isEmpty()) {
+      val detail = lastPlayabilityReason?.let { " ($it)" }.orEmpty()
       return Result.failure(
         IllegalStateException(
-          "YouTube stream blocked by server protection. Open the video in the Browser tab and press play to capture its stream."
+          "YouTube stream blocked by server protection$detail. Open the video in the Browser tab and press play to capture its stream."
         )
       )
     }
 
     val sorted = streamOptions.distinctBy { it.format }.sortedBy { it.format.ordinal }
+    val bestMuxed = sorted.firstOrNull { !it.format.isAudio && it.isMuxed }
     val bestVideo = sorted.firstOrNull { !it.format.isAudio }
-    val sdVideo = sorted.lastOrNull { !it.format.isAudio }
+    val sdVideo = bestMuxed ?: sorted.lastOrNull { !it.format.isAudio }
     val audio = sorted.firstOrNull { it.format.isAudio }
 
     return Result.success(
@@ -883,6 +1026,8 @@ class UniversalMediaResolver(
         musicAuthor = null,
         platform = MediaPlatform.YOUTUBE,
         streamOptions = sorted,
+        streamUserAgent = MOBILE_UA,
+        streamHeaders = mapOf("Accept-Encoding" to "identity"),
       )
     )
   }
@@ -891,6 +1036,8 @@ class UniversalMediaResolver(
     root: JSONObject,
     videoId: String,
     canonicalUrl: String,
+    streamUserAgent: String,
+    streamHeaders: Map<String, String>,
   ): TikTokMediaMetadata? {
     val videoDetails = root.optJSONObject("videoDetails")
     val title = videoDetails?.optString("title")?.takeIf { it.isNotBlank() } ?: "YouTube Video"
@@ -933,6 +1080,8 @@ class UniversalMediaResolver(
                 url = streamUrl,
                 sizeBytes = contentLength,
                 isWatermarkFree = true,
+                isMuxed = true,
+                userAgent = streamUserAgent,
               )
           }
           continue
@@ -958,10 +1107,12 @@ class UniversalMediaResolver(
             MediaStreamOption(
               format = fmt,
               resolutionTag = fmt.resolutionLabel,
-              codecInfo = if (muxed) "MP4" else if (isAvc) "MP4 H.264" else "MP4 Video",
+              codecInfo = if (muxed) "MP4 + Audio" else if (isAvc) "Video Only · H.264" else "Video Only",
               url = streamUrl,
               sizeBytes = contentLength,
               isWatermarkFree = true,
+              isMuxed = muxed,
+              userAgent = streamUserAgent,
             )
           if (muxed) isMuxedFormat += fmt
           if (isAvc) isAvcFormat += fmt
@@ -972,11 +1123,28 @@ class UniversalMediaResolver(
     ingestList(streamingData.optJSONArray("formats"), muxed = true)
     ingestList(streamingData.optJSONArray("adaptiveFormats"), muxed = false)
 
+    // Fallback to HLS master manifest (common for iOS client & live streams; contains audio+video)
+    val hlsUrl = streamingData.optString("hlsManifestUrl").takeIf { it.startsWith("http") }
+    if (hlsUrl != null && byFormat.values.none { !it.format.isAudio && it.isMuxed }) {
+      byFormat[DownloadFormat.MP4_HD] =
+        MediaStreamOption(
+          format = DownloadFormat.MP4_HD,
+          resolutionTag = "Auto HLS",
+          codecInfo = "HLS + Audio",
+          url = hlsUrl,
+          sizeBytes = 0L,
+          isWatermarkFree = true,
+          isMuxed = true,
+          userAgent = streamUserAgent,
+        )
+    }
+
     val sorted = byFormat.values.sortedBy { it.format.ordinal }
     if (sorted.isEmpty()) return null
 
+    val bestMuxed = sorted.firstOrNull { !it.format.isAudio && it.isMuxed }
     val bestVideo = sorted.firstOrNull { !it.format.isAudio }
-    val sdVideo = sorted.lastOrNull { !it.format.isAudio }
+    val sdVideo = bestMuxed ?: sorted.lastOrNull { !it.format.isAudio }
     val audio = sorted.firstOrNull { it.format.isAudio }
 
     return TikTokMediaMetadata(
@@ -999,6 +1167,8 @@ class UniversalMediaResolver(
       musicAuthor = null,
       platform = MediaPlatform.YOUTUBE,
       streamOptions = sorted,
+      streamUserAgent = streamUserAgent,
+      streamHeaders = streamHeaders,
     )
   }
 

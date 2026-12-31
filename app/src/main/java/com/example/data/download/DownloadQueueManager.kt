@@ -144,7 +144,7 @@ class DownloadQueueManager private constructor(private val appContext: Context) 
   init {
     scope.launch {
       // Recover gracefully if process was killed mid-download
-      taskDao.requeueInterruptedTasks()
+      runCatching { taskDao.requeueInterruptedTasks() }
     }
     scope.launch {
       settingsRepo.settings.collect { appSet ->

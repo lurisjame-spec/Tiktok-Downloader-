@@ -97,6 +97,16 @@ class MediaDownloader(
         return@flow
       }
 
+      if (targetUrl.contains(".m3u8", ignoreCase = true)) {
+        emit(
+          DownloadStreamState.Failed(
+            message = "This video is available as an HLS stream only. Use the built-in preview player to stream it directly.",
+            format = format,
+          )
+        )
+        return@flow
+      }
+
       val safeAuthor =
         metadata.authorHandle
           .removePrefix("@")
@@ -108,9 +118,12 @@ class MediaDownloader(
         if (!resumeTempPath.isNullOrBlank()) File(resumeTempPath)
         else File(context.cacheDir, "part_${metadata.videoId}_${format.name}.${format.extension}")
 
+      val requestUserAgent = metadata.userAgentFor(targetUrl) ?: USER_AGENT
+      val extraHeaders = metadata.streamHeaders
+
       var wasCancelled = false
       try {
-        val probe = probeRemoteMedia(targetUrl)
+        val probe = probeRemoteMedia(targetUrl, requestUserAgent, extraHeaders)
         val expectedTotal =
           probe.contentLength.takeIf { it > 0L } ?: metadata.estimatedSizeFor(format)
 
@@ -128,6 +141,8 @@ class MediaDownloader(
             totalLength = probe.contentLength,
             threadCount = clampedThreads,
             format = format,
+            userAgent = requestUserAgent,
+            extraHeaders = extraHeaders,
             onProgress = { dl, total, speed, progress ->
               emit(
                 DownloadStreamState.Downloading(
@@ -148,6 +163,8 @@ class MediaDownloader(
             expectedTotal = expectedTotal,
             supportsRanges = probe.supportsByteRanges,
             format = format,
+            userAgent = requestUserAgent,
+            extraHeaders = extraHeaders,
             onProgress = { dl, total, speed, progress ->
               emit(
                 DownloadStreamState.Downloading(
@@ -224,10 +241,15 @@ class MediaDownloader(
     return File(context.cacheDir, "part_${safeKey}_${format.name}.${format.extension}").absolutePath
   }
 
-  private fun probeRemoteMedia(url: String): ProbeInfo {
+  private fun probeRemoteMedia(
+    url: String,
+    userAgent: String,
+    extraHeaders: Map<String, String>,
+  ): ProbeInfo {
     return try {
-      val headReq = Request.Builder().url(url).head().header("User-Agent", USER_AGENT).build()
-      client.newCall(headReq).execute().use { resp ->
+      val builder = Request.Builder().url(url).head().header("User-Agent", userAgent)
+      extraHeaders.forEach { (k, v) -> if (!k.equals("User-Agent", ignoreCase = true)) builder.header(k, v) }
+      client.newCall(builder.build()).execute().use { resp ->
         if (!resp.isSuccessful) {
           return ProbeInfo(contentLength = 0L, supportsByteRanges = false)
         }
@@ -246,6 +268,8 @@ class MediaDownloader(
     totalLength: Long,
     threadCount: Int,
     format: DownloadFormat,
+    userAgent: String,
+    extraHeaders: Map<String, String>,
     onProgress: suspend (Long, Long, Long, Float) -> Unit,
   ) {
     val segmentFiles = Array(threadCount) { idx ->
@@ -264,12 +288,15 @@ class MediaDownloader(
             val end = if (idx == threadCount - 1) totalLength - 1 else ((idx + 1) * segmentSize) - 1
             async(Dispatchers.IO) {
               val segFile = segmentFiles[idx]
-              val req =
+              val reqBuilder =
                 Request.Builder()
                   .url(url)
-                  .header("User-Agent", USER_AGENT)
+                  .header("User-Agent", userAgent)
                   .header("Range", "bytes=$start-$end")
-                  .build()
+              extraHeaders.forEach { (k, v) ->
+                if (!k.equals("User-Agent", ignoreCase = true)) reqBuilder.header(k, v)
+              }
+              val req = reqBuilder.build()
 
               client.newCall(req).execute().use { response ->
                 if (!response.isSuccessful && response.code != 206) {
@@ -344,6 +371,8 @@ class MediaDownloader(
     expectedTotal: Long,
     supportsRanges: Boolean,
     format: DownloadFormat,
+    userAgent: String,
+    extraHeaders: Map<String, String>,
     onProgress: suspend (Long, Long, Long, Float) -> Unit,
   ) {
     val existingBytes = if (supportsRanges && destFile.exists()) destFile.length() else 0L
@@ -351,7 +380,10 @@ class MediaDownloader(
       return
     }
 
-    val requestBuilder = Request.Builder().url(url).header("User-Agent", USER_AGENT)
+    val requestBuilder = Request.Builder().url(url).header("User-Agent", userAgent)
+    extraHeaders.forEach { (k, v) ->
+      if (!k.equals("User-Agent", ignoreCase = true)) requestBuilder.header(k, v)
+    }
     if (existingBytes > 0L && supportsRanges) {
       requestBuilder.header("Range", "bytes=$existingBytes-")
     } else if (destFile.exists()) {

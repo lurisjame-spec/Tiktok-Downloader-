@@ -3,10 +3,13 @@ package com.example.data.settings
 import android.content.Context
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import java.io.IOException
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
 
 private val Context.appSettingsDataStore by preferencesDataStore(name = "yodasave_preferences")
@@ -54,7 +57,11 @@ class AppSettingsRepository(context: Context) {
   }
 
   val settings: Flow<UserAppSettings> =
-    dataStore.data.map { prefs ->
+    dataStore.data
+      .catch { e ->
+        if (e is IOException) emit(emptyPreferences()) else throw e
+      }
+      .map { prefs ->
       val locName = prefs[KEY_DOWNLOAD_LOCATION] ?: DownloadLocation.MOVIES_MUSIC.name
       val resName = prefs[KEY_DEFAULT_RESOLUTION] ?: DefaultResolution.BEST.name
       UserAppSettings(

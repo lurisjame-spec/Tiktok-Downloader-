@@ -57,6 +57,8 @@ data class MediaStreamOption(
   val url: String,
   val sizeBytes: Long = 0L,
   val isWatermarkFree: Boolean = true,
+  val isMuxed: Boolean = true,
+  val userAgent: String? = null,
 )
 
 data class TrendingVideoItem(
@@ -90,6 +92,8 @@ data class TikTokMediaMetadata(
   val musicAuthor: String?,
   val platform: MediaPlatform = MediaPlatform.TIKTOK,
   val streamOptions: List<MediaStreamOption> = emptyList(),
+  val streamUserAgent: String? = null,
+  val streamHeaders: Map<String, String> = emptyMap(),
 ) {
   val isWatermarkFreeAvailable: Boolean
     get() =
@@ -99,10 +103,20 @@ data class TikTokMediaMetadata(
 
   val previewStreamUrl: String?
     get() =
-      sdVideoUrl?.takeIf { it.isNotBlank() }
+      streamOptions.firstOrNull { !it.format.isAudio && it.isMuxed && it.url.isNotBlank() }?.url
+        ?: sdVideoUrl?.takeIf { it.isNotBlank() }
         ?: hdVideoUrl?.takeIf { it.isNotBlank() }
         ?: streamOptions.firstOrNull { !it.format.isAudio && it.url.isNotBlank() }?.url
         ?: watermarkedVideoUrl?.takeIf { it.isNotBlank() }
+
+  fun userAgentFor(targetUrl: String?): String? {
+    if (!targetUrl.isNullOrBlank()) {
+      streamOptions.firstOrNull { it.url == targetUrl && !it.userAgent.isNullOrBlank() }?.let {
+        return it.userAgent
+      }
+    }
+    return streamUserAgent?.takeIf { it.isNotBlank() }
+  }
 
   fun urlFor(format: DownloadFormat): String? {
     val optionMatch = streamOptions.firstOrNull { it.format == format && it.url.isNotBlank() }

@@ -106,6 +106,7 @@ fun DownloadSheetDialog(
   onCancelDownload: () -> Unit,
   onRetryDownload: () -> Unit,
   onResetDownload: () -> Unit,
+  onPlayBuiltIn: (mediaUri: String, title: String, format: DownloadFormat, coverUrl: String?) -> Unit,
   onShowMessage: (String) -> Unit,
 ) {
   if (uiState.analysisState is AnalysisUiState.Idle) return
@@ -119,7 +120,7 @@ fun DownloadSheetDialog(
   ) {
     GlassCard(
       frostedModal = true,
-      cornerRadius = 28.dp,
+      cornerRadius = 22.dp,
       contentPadding = PaddingValues(18.dp),
       modifier = Modifier.fillMaxWidth(0.94f).widthIn(max = 560.dp),
     ) {
@@ -244,6 +245,11 @@ fun DownloadSheetDialog(
                     onResetDownload()
                     onDismiss()
                   },
+                  onPlayBuiltIn = { uri, fmt ->
+                    onResetDownload()
+                    onDismiss()
+                    onPlayBuiltIn(uri, metadata.title, fmt, metadata.coverUrl)
+                  },
                   onOpenMedia = { uri -> openInSystemPlayer(context, uri, onShowMessage) },
                   onShareMedia = { uri, mime -> shareMediaUri(context, uri, mime, onShowMessage) },
                 )
@@ -300,7 +306,12 @@ private fun ReadyMediaSelection(
     ) {
       val streamUrl = metadata.previewStreamUrl
       if (isPreviewPlaying && !streamUrl.isNullOrBlank()) {
-        Media3PreviewPlayer(mediaUrl = streamUrl, modifier = Modifier.fillMaxSize())
+        Media3PreviewPlayer(
+          mediaUrl = streamUrl,
+          userAgent = metadata.userAgentFor(streamUrl),
+          httpHeaders = metadata.streamHeaders,
+          modifier = Modifier.fillMaxSize(),
+        )
       } else {
         AsyncImage(
           model = metadata.coverUrl,
@@ -603,6 +614,7 @@ private fun ActiveDownloadSection(
   onCancel: () -> Unit,
   onRetry: () -> Unit,
   onDone: () -> Unit,
+  onPlayBuiltIn: (String, DownloadFormat) -> Unit,
   onOpenMedia: (String) -> Unit,
   onShareMedia: (String, String) -> Unit,
 ) {
@@ -681,9 +693,22 @@ private fun ActiveDownloadSection(
         )
       }
       is DownloadStreamState.Completed -> {
+        PrismPrimaryButton(
+          text = if (downloadState.format.isAudio) "Play in Built-in Player" else "Open in Built-in Player",
+          onClick = { onPlayBuiltIn(downloadState.mediaUri, downloadState.format) },
+          modifier = Modifier.fillMaxWidth().testTag("sheet_play_builtin_button"),
+          leadingIcon = {
+            Icon(
+              imageVector = if (downloadState.format.isAudio) Icons.Rounded.MusicNote else Icons.Rounded.PlayArrow,
+              contentDescription = null,
+              tint = Color.White,
+              modifier = Modifier.size(18.dp),
+            )
+          },
+        )
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
           GlassActionChip(
-            text = stringResource(R.string.btn_open_file),
+            text = "External",
             onClick = { onOpenMedia(downloadState.mediaUri) },
             modifier = Modifier.weight(1f),
             leadingIcon = {
@@ -709,7 +734,7 @@ private fun ActiveDownloadSection(
             },
           )
         }
-        PrismPrimaryButton(
+        GlassActionChip(
           text = stringResource(R.string.btn_done),
           onClick = onDone,
           modifier = Modifier.fillMaxWidth(),

@@ -1,6 +1,6 @@
 package com.example.ui.screens
 
-import android.net.Uri
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -26,11 +25,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
-import androidx.compose.material.icons.rounded.AddLink
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.DeleteSweep
-import androidx.compose.material.icons.rounded.DownloadDone
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -57,12 +54,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import coil.compose.AsyncImage
 import com.example.R
 import com.example.data.download.QueueSettings
@@ -76,18 +72,17 @@ import com.example.ui.components.CircularTaskProgressRing
 import com.example.ui.components.GlassActionChip
 import com.example.ui.components.GlassBadge
 import com.example.ui.components.GlassCard
-import com.example.ui.components.Media3PreviewPlayer
 import com.example.ui.components.PrismPrimaryButton
+import com.example.ui.theme.AeroAqua
+import com.example.ui.theme.AeroIce
+import com.example.ui.theme.AeroSapphire
+import com.example.ui.theme.BrandGradientBrush
 import com.example.ui.theme.ErrorCrimson
 import com.example.ui.theme.ObsidianSurface
-import com.example.ui.theme.SnapOrange
-import com.example.ui.theme.SnapPurple
-import com.example.ui.theme.SnapRed
 import com.example.ui.theme.SuccessEmerald
 import com.example.ui.theme.WarningAmber
 import com.example.ui.theme.YodaTheme
 import com.example.ui.viewmodel.HistoryFilter
-import com.example.ui.viewmodel.QueueUiExtras
 import com.example.util.Formatters
 import com.example.util.openInSystemPlayer
 import com.example.util.shareMediaUri
@@ -98,19 +93,8 @@ fun DownloadsManagerScreen(
   metrics: QueueMetrics,
   settings: QueueSettings,
   networkState: NetworkSnapshot,
-  extras: QueueUiExtras,
   historyItems: List<DownloadRecordEntity>,
   historyFilter: HistoryFilter,
-  activePreviewMediaUri: String?,
-  activePreviewTitle: String?,
-  showBulkDialog: Boolean,
-  onSetShowBulkDialog: (Boolean) -> Unit,
-  onBulkTextChanged: (String) -> Unit,
-  onSelectBulkFormat: (DownloadFormat) -> Unit,
-  onToggleBulkWatermarkFree: () -> Unit,
-  onImportBulkText: () -> Unit,
-  onImportTxtUri: (Uri) -> Unit,
-  onClearImportBanner: () -> Unit,
   onStartOrResumeAll: () -> Unit,
   onPauseAll: () -> Unit,
   onRetryAllFailed: () -> Unit,
@@ -121,7 +105,6 @@ fun DownloadsManagerScreen(
   onCancelTask: (Long) -> Unit,
   onSelectHistoryFilter: (HistoryFilter) -> Unit,
   onPlayHistoryItem: (DownloadRecordEntity) -> Unit,
-  onClosePlayer: () -> Unit,
   onDeleteHistoryItem: (DownloadRecordEntity, Boolean) -> Unit,
   onClearHistory: () -> Unit,
   onShowMessage: (String) -> Unit,
@@ -137,194 +120,153 @@ fun DownloadsManagerScreen(
   Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
     LazyColumn(
       modifier = Modifier.widthIn(max = 640.dp).fillMaxSize(),
-      contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 16.dp, bottom = 104.dp),
+      contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 104.dp),
       verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-      // Top Title + Bulk Import CTA
+      // Clear Classic Aero Header
       item {
-        Row(
-          modifier = Modifier.fillMaxWidth(),
-          verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-          Column(modifier = Modifier.weight(1f)) {
-            Text(
-              text = "Download Manager",
-              style = MaterialTheme.typography.headlineMedium,
-              color = tokens.textPrimary,
-              fontWeight = FontWeight.Bold,
-            )
-            Text(
-              text =
-                "${metrics.activeCount} active · ${historyItems.size} completed · ${Formatters.formatSpeed(metrics.combinedSpeedBytesPerSec)}",
-              style = MaterialTheme.typography.labelMedium,
-              color = SnapOrange,
-            )
-          }
-
-          GlassActionChip(
-            text = "Bulk +",
-            selected = true,
-            accentColor = SnapPurple,
-            onClick = { onSetShowBulkDialog(true) },
-            modifier = Modifier.testTag("downloads_bulk_button"),
-            leadingIcon = {
-              Icon(
-                imageVector = Icons.Rounded.AddLink,
-                contentDescription = "Bulk import links",
-                tint = SnapPurple,
-                modifier = Modifier.size(18.dp),
-              )
-            },
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+          Text(
+            text = "Downloads",
+            style = MaterialTheme.typography.headlineMedium,
+            color = tokens.textPrimary,
+            fontWeight = FontWeight.Bold,
           )
-        }
-      }
-
-      // Import Summary Banner
-      extras.lastImportReport?.let { report ->
-        item {
-          GlassCard(
-            cornerRadius = 20.dp,
-            borderColors = listOf(SuccessEmerald.copy(alpha = 0.6f), tokens.borderSubtle),
-            contentPadding = PaddingValues(14.dp),
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
           ) {
-            Row(
-              modifier = Modifier.fillMaxWidth(),
-              verticalAlignment = Alignment.CenterVertically,
-              horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-              Column(modifier = Modifier.weight(1f)) {
-                Text(
-                  text = "Queued ${report.addedCount} links",
-                  style = MaterialTheme.typography.titleMedium,
-                  color = SuccessEmerald,
-                )
-                Text(
-                  text =
-                    "${report.duplicateSkipped} duplicates · ${report.invalidSkipped} invalid skipped",
-                  style = MaterialTheme.typography.bodyMedium,
-                  color = tokens.textSecondary,
-                )
-              }
-              IconButton(onClick = onClearImportBanner) {
-                Icon(
-                  imageVector = Icons.Rounded.Close,
-                  contentDescription = "Dismiss report",
-                  tint = tokens.textSecondary,
-                )
-              }
-            }
+            DownloadSummaryStat(
+              label = "Active",
+              value = activeTasks.size.toString(),
+              accent = AeroAqua,
+              modifier = Modifier.weight(1f),
+            )
+            DownloadSummaryStat(
+              label = "Saved",
+              value = historyItems.size.toString(),
+              accent = SuccessEmerald,
+              modifier = Modifier.weight(1f),
+            )
+            DownloadSummaryStat(
+              label = "Speed",
+              value = Formatters.formatSpeed(metrics.combinedSpeedBytesPerSec),
+              accent = AeroSapphire,
+              modifier = Modifier.weight(1.3f),
+            )
           }
         }
       }
 
-      // Active Downloads Control Card
-      item {
-        GlassCard(elevated = true, cornerRadius = 24.dp, contentPadding = PaddingValues(16.dp)) {
-          Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Row(
-              modifier = Modifier.fillMaxWidth(),
-              verticalAlignment = Alignment.CenterVertically,
-              horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-              Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-              ) {
-                Icon(
-                  imageVector =
-                    if (networkState.isConnected) Icons.Rounded.Wifi else Icons.Rounded.WifiOff,
-                  contentDescription = null,
-                  tint = if (networkState.isConnected) SuccessEmerald else ErrorCrimson,
-                  modifier = Modifier.size(16.dp),
-                )
-                Text(
-                  text =
-                    if (!networkState.isConnected) "Offline · Auto-resume ready"
-                    else if (settings.wifiOnly && networkState.isMetered) "Waiting for Wi-Fi"
-                    else
-                      "${networkState.transport.label} · ${if (settings.autoOptimizeNetwork) networkState.recommendedParallelDownloads else settings.manualMaxConcurrency}x Parallel",
-                  style = MaterialTheme.typography.labelMedium,
-                  color = tokens.textSecondary,
-                )
-              }
-              if (metrics.remainingCount > 0) {
-                Text(
-                  text = "${(metrics.overallProgress * 100).toInt()}%",
-                  style = MaterialTheme.typography.labelLarge,
-                  color = SnapOrange,
-                  fontWeight = FontWeight.Bold,
-                )
-              }
-            }
-
-            if (activeTasks.isNotEmpty()) {
-              LinearProgressIndicator(
-                progress = { metrics.overallProgress },
-                modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(999.dp)),
-                color = SnapOrange,
-                trackColor = tokens.trackColor,
-              )
-
+      // Network Status & Queue Controls Card
+      if (activeTasks.isNotEmpty() || !networkState.isConnected || (settings.wifiOnly && networkState.isMetered)) {
+        item {
+          GlassCard(elevated = true, cornerRadius = 18.dp, contentPadding = PaddingValues(14.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
               Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
               ) {
-                if (metrics.isRunning) {
-                  GlassActionChip(
-                    text = "Pause All",
-                    onClick = onPauseAll,
-                    accentColor = WarningAmber,
-                    modifier = Modifier.weight(1f).testTag("pause_all_button"),
-                    leadingIcon = {
-                      Icon(
-                        imageVector = Icons.Rounded.Pause,
-                        contentDescription = null,
-                        tint = WarningAmber,
-                        modifier = Modifier.size(18.dp),
-                      )
-                    },
+                Row(
+                  verticalAlignment = Alignment.CenterVertically,
+                  horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                  Icon(
+                    imageVector =
+                      if (networkState.isConnected) Icons.Rounded.Wifi else Icons.Rounded.WifiOff,
+                    contentDescription = null,
+                    tint = if (networkState.isConnected) SuccessEmerald else ErrorCrimson,
+                    modifier = Modifier.size(16.dp),
                   )
-                } else {
-                  PrismPrimaryButton(
-                    text = if (metrics.pausedCount > 0) "Resume All" else "Start Queue",
-                    onClick = onStartOrResumeAll,
-                    enabled = metrics.remainingCount > 0,
-                    modifier = Modifier.weight(1f).testTag("start_queue_button"),
-                    leadingIcon = {
-                      Icon(
-                        imageVector = Icons.Rounded.PlayArrow,
-                        contentDescription = null,
-                        tint = Color.White,
-                        modifier = Modifier.size(18.dp),
-                      )
-                    },
+                  Text(
+                    text =
+                      if (!networkState.isConnected) "Offline · Will auto-resume"
+                      else if (settings.wifiOnly && networkState.isMetered) "Waiting for Wi-Fi"
+                      else
+                        "${networkState.transport.label} · ${if (settings.autoOptimizeNetwork) networkState.recommendedParallelDownloads else settings.manualMaxConcurrency}x Parallel",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = tokens.textSecondary,
                   )
                 }
-
-                if (metrics.failedCount > 0) {
-                  GlassActionChip(
-                    text = "Retry (${metrics.failedCount})",
-                    onClick = onRetryAllFailed,
-                    accentColor = SnapRed,
-                    leadingIcon = {
-                      Icon(
-                        imageVector = Icons.Rounded.Refresh,
-                        contentDescription = null,
-                        tint = SnapRed,
-                        modifier = Modifier.size(18.dp),
-                      )
-                    },
+                if (metrics.remainingCount > 0) {
+                  Text(
+                    text = "${(metrics.overallProgress * 100).toInt()}%",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = AeroAqua,
+                    fontWeight = FontWeight.Bold,
                   )
                 }
+              }
 
-                if (metrics.completedCount > 0) {
-                  IconButton(onClick = onClearFinishedTasks, modifier = Modifier.size(48.dp)) {
-                    Icon(
-                      imageVector = Icons.Rounded.DeleteSweep,
-                      contentDescription = "Clear finished queue tasks",
-                      tint = tokens.textSecondary,
+              if (activeTasks.isNotEmpty()) {
+                LinearProgressIndicator(
+                  progress = { metrics.overallProgress },
+                  modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(999.dp)),
+                  color = AeroAqua,
+                  trackColor = tokens.trackColor,
+                )
+
+                Row(
+                  modifier = Modifier.fillMaxWidth(),
+                  horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                  if (metrics.isRunning) {
+                    GlassActionChip(
+                      text = "Pause All",
+                      onClick = onPauseAll,
+                      accentColor = WarningAmber,
+                      modifier = Modifier.weight(1f).testTag("pause_all_button"),
+                      leadingIcon = {
+                        Icon(
+                          imageVector = Icons.Rounded.Pause,
+                          contentDescription = null,
+                          tint = WarningAmber,
+                          modifier = Modifier.size(18.dp),
+                        )
+                      },
                     )
+                  } else {
+                    PrismPrimaryButton(
+                      text = if (metrics.pausedCount > 0) "Resume All" else "Start All",
+                      onClick = onStartOrResumeAll,
+                      enabled = metrics.remainingCount > 0,
+                      modifier = Modifier.weight(1f).testTag("start_queue_button"),
+                      leadingIcon = {
+                        Icon(
+                          imageVector = Icons.Rounded.PlayArrow,
+                          contentDescription = null,
+                          tint = Color.White,
+                          modifier = Modifier.size(18.dp),
+                        )
+                      },
+                    )
+                  }
+
+                  if (metrics.failedCount > 0) {
+                    GlassActionChip(
+                      text = "Retry (${metrics.failedCount})",
+                      onClick = onRetryAllFailed,
+                      accentColor = AeroSapphire,
+                      leadingIcon = {
+                        Icon(
+                          imageVector = Icons.Rounded.Refresh,
+                          contentDescription = null,
+                          tint = AeroSapphire,
+                          modifier = Modifier.size(18.dp),
+                        )
+                      },
+                    )
+                  }
+
+                  if (metrics.completedCount > 0) {
+                    IconButton(onClick = onClearFinishedTasks) {
+                      Icon(
+                        imageVector = Icons.Rounded.DeleteSweep,
+                        contentDescription = "Clear finished queue tasks",
+                        tint = tokens.textSecondary,
+                      )
+                    }
                   }
                 }
               }
@@ -333,26 +275,15 @@ fun DownloadsManagerScreen(
         }
       }
 
-      // Active Downloads Section Header
-      item {
-        Text(
-          text = "Active Downloads (${activeTasks.size})",
-          style = MaterialTheme.typography.titleLarge,
-          color = tokens.textPrimary,
-        )
-      }
-
-      if (activeTasks.isEmpty()) {
+      // Active Downloads Section (shown prominently whenever tasks are active)
+      if (activeTasks.isNotEmpty()) {
         item {
-          GlassCard(cornerRadius = 22.dp, modifier = Modifier.fillMaxWidth()) {
-            Text(
-              text = "No active downloads right now. Paste a link on Home or tap Bulk +.",
-              style = MaterialTheme.typography.bodyMedium,
-              color = tokens.textSecondary,
-            )
-          }
+          Text(
+            text = "Active Downloads (${activeTasks.size})",
+            style = MaterialTheme.typography.titleLarge,
+            color = tokens.textPrimary,
+          )
         }
-      } else {
         items(activeTasks, key = { "active_${it.id}" }) { task ->
           ActiveDownloadTaskCard(
             task = task,
@@ -364,23 +295,30 @@ fun DownloadsManagerScreen(
         }
       }
 
-      // Completed Downloads History Section Header
+      // Completed Downloads Library Header
       item {
-        Spacer(modifier = Modifier.height(4.dp))
+        Spacer(modifier = Modifier.height(2.dp))
         Row(
           modifier = Modifier.fillMaxWidth(),
           verticalAlignment = Alignment.CenterVertically,
           horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-          Text(
-            text = "Completed Downloads (${historyItems.size})",
-            style = MaterialTheme.typography.titleLarge,
-            color = tokens.textPrimary,
-          )
+          Column {
+            Text(
+              text = "Saved Media List (${historyItems.size})",
+              style = MaterialTheme.typography.titleLarge,
+              color = tokens.textPrimary,
+            )
+            Text(
+              text = "Tap any item to open in built-in player",
+              style = MaterialTheme.typography.labelSmall,
+              color = if (tokens.isDark) AeroIce else AeroSapphire,
+            )
+          }
           if (historyItems.isNotEmpty()) {
             IconButton(
               onClick = { showClearHistoryConfirm = true },
-              modifier = Modifier.size(48.dp).testTag("clear_history_button"),
+              modifier = Modifier.testTag("clear_history_button"),
             ) {
               Icon(
                 imageVector = Icons.Rounded.DeleteSweep,
@@ -401,7 +339,7 @@ fun DownloadsManagerScreen(
             GlassActionChip(
               text = filter.label,
               selected = historyFilter == filter,
-              accentColor = SnapRed,
+              accentColor = AeroSapphire,
               onClick = { onSelectHistoryFilter(filter) },
               modifier = Modifier.testTag("history_filter_${filter.name}"),
             )
@@ -411,36 +349,33 @@ fun DownloadsManagerScreen(
 
       if (historyItems.isEmpty()) {
         item {
-          GlassCard(cornerRadius = 22.dp, modifier = Modifier.fillMaxWidth()) {
-            Row(
-              verticalAlignment = Alignment.CenterVertically,
-              horizontalArrangement = Arrangement.spacedBy(12.dp),
+          GlassCard(cornerRadius = 18.dp, modifier = Modifier.fillMaxWidth()) {
+            Column(
+              modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp),
+              horizontalAlignment = Alignment.CenterHorizontally,
+              verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-              Box(
+              Image(
+                painter = painterResource(id = R.drawable.img_glass_empty_state_1796450971646),
+                contentDescription = "No saved downloads yet",
+                contentScale = ContentScale.Crop,
                 modifier =
-                  Modifier.size(44.dp)
-                    .clip(CircleShape)
-                    .background(tokens.glassElevated),
-                contentAlignment = Alignment.Center,
-              ) {
-                Icon(
-                  imageVector = Icons.Rounded.DownloadDone,
-                  contentDescription = null,
-                  tint = SnapOrange,
-                )
-              }
-              Column {
-                Text(
-                  text = stringResource(R.string.empty_history_title),
-                  style = MaterialTheme.typography.titleMedium,
-                  color = tokens.textPrimary,
-                )
-                Text(
-                  text = stringResource(R.string.empty_history_subtitle),
-                  style = MaterialTheme.typography.bodyMedium,
-                  color = tokens.textSecondary,
-                )
-              }
+                  Modifier.fillMaxWidth()
+                    .height(140.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .border(1.dp, tokens.borderSubtle, RoundedCornerShape(12.dp)),
+              )
+              Text(
+                text = stringResource(R.string.empty_history_title),
+                style = MaterialTheme.typography.titleMedium,
+                color = tokens.textPrimary,
+                fontWeight = FontWeight.Bold,
+              )
+              Text(
+                text = "Paste a video link on Home or use the Browser tab to start downloading.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = tokens.textSecondary,
+              )
             }
           }
         }
@@ -449,7 +384,7 @@ fun DownloadsManagerScreen(
           CompletedDownloadCard(
             record = record,
             onPlay = { onPlayHistoryItem(record) },
-            onOpen = { openInSystemPlayer(context, record.mediaUri, onShowMessage) },
+            onOpenExternal = { openInSystemPlayer(context, record.mediaUri, onShowMessage) },
             onShare = {
               val fmt =
                 DownloadFormat.entries.firstOrNull { it.name == record.format }
@@ -463,79 +398,15 @@ fun DownloadsManagerScreen(
     }
   }
 
-  if (showBulkDialog) {
-    BulkImportDialog(
-      extras = extras,
-      onTextChanged = onBulkTextChanged,
-      onSelectFormat = onSelectBulkFormat,
-      onToggleWatermarkFree = onToggleBulkWatermarkFree,
-      onImportText = {
-        onImportBulkText()
-        if (extras.bulkInputText.isNotBlank()) {
-          onSetShowBulkDialog(false)
-        }
-      },
-      onImportTxtUri = { uri ->
-        onImportTxtUri(uri)
-        onSetShowBulkDialog(false)
-      },
-      onDismiss = { onSetShowBulkDialog(false) },
-    )
-  }
-
-  if (activePreviewMediaUri != null) {
-    Dialog(
-      onDismissRequest = onClosePlayer,
-      properties = DialogProperties(usePlatformDefaultWidth = false),
-    ) {
-      GlassCard(
-        frostedModal = true,
-        modifier = Modifier.fillMaxWidth(0.92f).widthIn(max = 560.dp),
-        contentPadding = PaddingValues(14.dp),
-      ) {
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-          Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-          ) {
-            Text(
-              text = activePreviewTitle ?: "Saved Media",
-              style = MaterialTheme.typography.titleMedium,
-              color = tokens.textPrimary,
-              maxLines = 1,
-              overflow = TextOverflow.Ellipsis,
-              modifier = Modifier.weight(1f).padding(end = 8.dp),
-            )
-            IconButton(onClick = onClosePlayer) {
-              Icon(
-                imageVector = Icons.Rounded.Close,
-                contentDescription = "Close player",
-                tint = tokens.textPrimary,
-              )
-            }
-          }
-          Media3PreviewPlayer(
-            mediaUrl = activePreviewMediaUri,
-            modifier =
-              Modifier.fillMaxWidth()
-                .aspectRatio(16f / 10f)
-                .clip(RoundedCornerShape(18.dp)),
-          )
-        }
-      }
-    }
-  }
-
   if (showClearHistoryConfirm) {
     AlertDialog(
       onDismissRequest = { showClearHistoryConfirm = false },
-      containerColor = ObsidianSurface,
-      title = { Text("Clear Completed History?", color = Color.White) },
+      containerColor = if (tokens.isDark) ObsidianSurface else Color.White,
+      title = { Text("Clear Download List?", color = tokens.textPrimary) },
       text = {
         Text(
-          "Files already saved to your device remain untouched.",
-          color = Color.White.copy(alpha = 0.75f),
+          "Files already saved to your device remain safe in storage.",
+          color = tokens.textSecondary,
         )
       },
       confirmButton = {
@@ -550,10 +421,42 @@ fun DownloadsManagerScreen(
       },
       dismissButton = {
         TextButton(onClick = { showClearHistoryConfirm = false }) {
-          Text("Cancel", color = SnapOrange)
+          Text("Cancel", color = AeroAqua)
         }
       },
     )
+  }
+}
+
+@Composable
+private fun DownloadSummaryStat(
+  label: String,
+  value: String,
+  accent: Color,
+  modifier: Modifier = Modifier,
+) {
+  val tokens = YodaTheme.glass
+  GlassCard(
+    cornerRadius = 14.dp,
+    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+    modifier = modifier,
+  ) {
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+      Text(
+        text = label,
+        style = MaterialTheme.typography.labelSmall,
+        color = tokens.textSecondary,
+        maxLines = 1,
+      )
+      Text(
+        text = value,
+        style = MaterialTheme.typography.titleMedium,
+        color = accent,
+        fontWeight = FontWeight.Bold,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+      )
+    }
   }
 }
 
@@ -574,14 +477,14 @@ private fun ActiveDownloadTaskCard(
       QueueTaskStatus.PAUSED -> WarningAmber
       QueueTaskStatus.DOWNLOADING,
       QueueTaskStatus.SAVING,
-      QueueTaskStatus.RESOLVING -> SnapOrange
-      else -> SnapPurple
+      QueueTaskStatus.RESOLVING -> AeroAqua
+      else -> AeroSapphire
     }
   val pct = (task.progress * 100).toInt().coerceIn(0, 100)
 
   GlassCard(
-    cornerRadius = 22.dp,
-    contentPadding = PaddingValues(14.dp),
+    cornerRadius = 18.dp,
+    contentPadding = PaddingValues(12.dp),
     modifier = Modifier.fillMaxWidth().testTag("active_task_${task.id}"),
   ) {
     Row(
@@ -598,7 +501,7 @@ private fun ActiveDownloadTaskCard(
 
       Column(
         modifier = Modifier.weight(1f),
-        verticalArrangement = Arrangement.spacedBy(3.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
       ) {
         Text(
           text = task.title,
@@ -630,7 +533,7 @@ private fun ActiveDownloadTaskCard(
           QueueTaskStatus.QUEUED,
           QueueTaskStatus.RESOLVING,
           QueueTaskStatus.DOWNLOADING -> {
-            IconButton(onClick = onPause, modifier = Modifier.size(48.dp)) {
+            IconButton(onClick = onPause) {
               Icon(
                 imageVector = Icons.Rounded.Pause,
                 contentDescription = "Pause download",
@@ -639,26 +542,26 @@ private fun ActiveDownloadTaskCard(
             }
           }
           QueueTaskStatus.PAUSED -> {
-            IconButton(onClick = onResume, modifier = Modifier.size(48.dp)) {
+            IconButton(onClick = onResume) {
               Icon(
                 imageVector = Icons.Rounded.PlayArrow,
                 contentDescription = "Resume download",
-                tint = SnapOrange,
+                tint = AeroAqua,
               )
             }
           }
           QueueTaskStatus.FAILED -> {
-            IconButton(onClick = onRetry, modifier = Modifier.size(48.dp)) {
+            IconButton(onClick = onRetry) {
               Icon(
                 imageVector = Icons.Rounded.Refresh,
                 contentDescription = "Retry download",
-                tint = SnapOrange,
+                tint = AeroAqua,
               )
             }
           }
           else -> Unit
         }
-        IconButton(onClick = onCancel, modifier = Modifier.size(48.dp)) {
+        IconButton(onClick = onCancel) {
           Icon(
             imageVector = Icons.Rounded.Close,
             contentDescription = "Cancel download",
@@ -674,7 +577,7 @@ private fun ActiveDownloadTaskCard(
 private fun CompletedDownloadCard(
   record: DownloadRecordEntity,
   onPlay: () -> Unit,
-  onOpen: () -> Unit,
+  onOpenExternal: () -> Unit,
   onShare: () -> Unit,
   onDelete: () -> Unit,
 ) {
@@ -683,100 +586,130 @@ private fun CompletedDownloadCard(
     DownloadFormat.entries.firstOrNull { it.name == record.format } ?: DownloadFormat.MP4_HD
 
   GlassCard(
-    cornerRadius = 22.dp,
+    cornerRadius = 18.dp,
     contentPadding = PaddingValues(12.dp),
+    onClick = onPlay,
     modifier = Modifier.fillMaxWidth().testTag("completed_item_${record.id}"),
   ) {
-    Row(
-      modifier = Modifier.fillMaxWidth(),
-      verticalAlignment = Alignment.CenterVertically,
-    ) {
-      Box(
-        modifier =
-          Modifier.size(width = 72.dp, height = 72.dp)
-            .clip(RoundedCornerShape(14.dp))
-            .background(tokens.bgTop)
-            .clickable(onClick = onPlay),
-        contentAlignment = Alignment.Center,
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
       ) {
-        AsyncImage(
-          model = record.coverUrl,
-          contentDescription = record.title,
-          contentScale = ContentScale.Crop,
-          modifier = Modifier.fillMaxSize(),
-        )
         Box(
           modifier =
-            Modifier.size(32.dp)
-              .clip(CircleShape)
-              .background(Color.Black.copy(alpha = 0.55f))
-              .border(0.75.dp, Color.White.copy(alpha = 0.45f), CircleShape),
+            Modifier.size(width = 84.dp, height = 64.dp)
+              .clip(RoundedCornerShape(12.dp))
+              .background(tokens.bgTop)
+              .border(0.9.dp, tokens.borderSubtle, RoundedCornerShape(12.dp)),
           contentAlignment = Alignment.Center,
         ) {
-          Icon(
-            imageVector =
-              if (format.isAudio) Icons.Rounded.MusicNote else Icons.Rounded.PlayArrow,
-            contentDescription = "Play downloaded media",
-            tint = Color.White,
-            modifier = Modifier.size(18.dp),
+          AsyncImage(
+            model = record.coverUrl,
+            contentDescription = record.title,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxSize(),
           )
+          Box(
+            modifier =
+              Modifier.size(34.dp)
+                .clip(CircleShape)
+                .background(BrandGradientBrush)
+                .border(1.dp, Color.White.copy(alpha = 0.72f), CircleShape),
+            contentAlignment = Alignment.Center,
+          ) {
+            Icon(
+              imageVector =
+                if (format.isAudio) Icons.Rounded.MusicNote else Icons.Rounded.PlayArrow,
+              contentDescription = "Open in built-in player",
+              tint = Color.White,
+              modifier = Modifier.size(18.dp),
+            )
+          }
         }
-      }
 
-      Spacer(modifier = Modifier.width(12.dp))
+        Spacer(modifier = Modifier.width(12.dp))
 
-      Column(
-        modifier = Modifier.weight(1f),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
-      ) {
-        Text(
-          text = record.title,
-          style = MaterialTheme.typography.titleMedium,
-          color = tokens.textPrimary,
-          maxLines = 1,
-          overflow = TextOverflow.Ellipsis,
-        )
-        Row(
-          verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.spacedBy(6.dp),
+        Column(
+          modifier = Modifier.weight(1f),
+          verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-          GlassBadge(text = format.shortTag, accentColor = SnapRed)
           Text(
-            text = Formatters.formatBytes(record.fileSizeBytes),
+            text = record.title,
+            style = MaterialTheme.typography.titleMedium,
+            color = tokens.textPrimary,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+          )
+          Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+          ) {
+            GlassBadge(
+              text = format.shortTag,
+              accentColor = if (format.isAudio) AeroSapphire else AeroAqua,
+            )
+            Text(
+              text = Formatters.formatBytes(record.fileSizeBytes),
+              style = MaterialTheme.typography.labelSmall,
+              color = tokens.textSecondary,
+            )
+            if (record.durationSeconds > 0) {
+              Text(
+                text = "· ${Formatters.formatDuration(record.durationSeconds)}",
+                style = MaterialTheme.typography.labelSmall,
+                color = tokens.textMuted,
+              )
+            }
+          }
+          Text(
+            text = Formatters.formatTimestamp(record.createdAt),
             style = MaterialTheme.typography.labelSmall,
-            color = tokens.textSecondary,
+            color = tokens.textMuted,
           )
         }
-        Text(
-          text = Formatters.formatTimestamp(record.createdAt),
-          style = MaterialTheme.typography.labelSmall,
-          color = tokens.textMuted,
-        )
       }
 
-      Row(verticalAlignment = Alignment.CenterVertically) {
-        IconButton(onClick = onOpen, modifier = Modifier.size(44.dp)) {
+      // Clear Built-in Open / Share / External / Delete Action Bar
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+      ) {
+        PrismPrimaryButton(
+          text = if (format.isAudio) "Play Audio" else "Play Video",
+          onClick = onPlay,
+          modifier = Modifier.weight(1f).testTag("play_builtin_${record.id}"),
+          leadingIcon = {
+            Icon(
+              imageVector = if (format.isAudio) Icons.Rounded.MusicNote else Icons.Rounded.PlayArrow,
+              contentDescription = null,
+              tint = Color.White,
+              modifier = Modifier.size(18.dp),
+            )
+          },
+        )
+        Spacer(modifier = Modifier.width(6.dp))
+        IconButton(onClick = onShare) {
+          Icon(
+            imageVector = Icons.Rounded.Share,
+            contentDescription = stringResource(R.string.btn_share),
+            tint = AeroAqua,
+          )
+        }
+        IconButton(onClick = onOpenExternal) {
           Icon(
             imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
             contentDescription = stringResource(R.string.btn_open_file),
             tint = tokens.textPrimary,
-            modifier = Modifier.size(19.dp),
           )
         }
-        IconButton(onClick = onShare, modifier = Modifier.size(44.dp)) {
-          Icon(
-            imageVector = Icons.Rounded.Share,
-            contentDescription = stringResource(R.string.btn_share),
-            tint = SnapOrange,
-            modifier = Modifier.size(19.dp),
-          )
-        }
-        IconButton(onClick = onDelete, modifier = Modifier.size(44.dp)) {
+        IconButton(onClick = onDelete) {
           Icon(
             imageVector = Icons.Rounded.DeleteOutline,
             contentDescription = stringResource(R.string.btn_delete),
             tint = tokens.textMuted,
-            modifier = Modifier.size(19.dp),
           )
         }
       }

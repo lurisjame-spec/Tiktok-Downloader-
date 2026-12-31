@@ -34,34 +34,48 @@ class DownloadQueueService : Service() {
 
   private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
   private var observerJob: Job? = null
-  private lateinit var queueManager: DownloadQueueManager
+  private var queueManager: DownloadQueueManager? = null
+  private var isInForeground = false
 
   override fun onCreate() {
     super.onCreate()
-    queueManager = DownloadQueueManager.getInstance(applicationContext)
+    queueManager = runCatching { DownloadQueueManager.getInstance(applicationContext) }.getOrNull()
     createNotificationChannel()
   }
 
   override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
     when (intent?.action) {
       ACTION_PAUSE -> {
-        queueManager.pauseAll()
+        queueManager?.pauseAll()
         stopSelfSafely()
       }
       ACTION_STOP -> {
         stopSelfSafely()
       }
       else -> {
-        startForegroundSafely(buildNotification(completed = 0, total = 0, active = 0, speed = 0L, progress = 0))
-        observeQueueProgress()
+        val started =
+          startForegroundSafely(
+            buildNotification(completed = 0, total = 0, active = 0, speed = 0L, progress = 0)
+          )
+        if (started) {
+          observeQueueProgress()
+        } else {
+          // HyperOS / Android background restriction prevented FGS promotion; exit cleanly while in-process downloads continue.
+          stopSelf()
+        }
       }
     }
     return START_NOT_STICKY
   }
 
+  override fun onTimeout(startId: Int) {
+    queueManager?.pauseAll()
+    stopSelfSafely()
+  }
+
   override fun onTimeout(startId: Int, fgsType: Int) {
-    // Android 15+ dataSync FGS timeout compliance: pause cleanly and stop within seconds
-    queueManager.pauseAll()
+    // Android 15+/HyperOS 4 dataSync FGS timeout compliance: pause cleanly and stop immediately
+    queueManager?.pauseAll()
     stopSelfSafely()
   }
 
@@ -75,12 +89,13 @@ class DownloadQueueService : Service() {
 
   private fun observeQueueProgress() {
     if (observerJob?.isActive == true) return
+    val manager = queueManager ?: return
     observerJob =
       serviceScope.launch {
         val notificationManager =
-          getSystemService(NOTIFICATION_SERVICE) as NotificationManager
+          runCatching { getSystemService(NOTIFICATION_SERVICE) as? NotificationManager }.getOrNull()
         while (true) {
-          val metrics = queueManager.queueMetrics.value
+          val metrics = manager.queueMetrics.value
           if (!metrics.isRunning && metrics.activeCount == 0 && metrics.queuedCount == 0) {
             stopSelfSafely()
             break
@@ -94,48 +109,69 @@ class DownloadQueueService : Service() {
               speed = metrics.combinedSpeedBytesPerSec,
               progress = pct,
             )
-          notificationManager.notify(NOTIFICATION_ID, notif)
-          delay(900L)
+          runCatching { notificationManager?.notify(NOTIFICATION_ID, notif) }
+          delay(1000L)
         }
       }
   }
 
-  private fun startForegroundSafely(notification: Notification) {
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-      startForeground(
-        NOTIFICATION_ID,
-        notification,
-        ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC,
-      )
-    } else {
-      startForeground(NOTIFICATION_ID, notification)
+  private fun startForegroundSafely(notification: Notification): Boolean {
+    return try {
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+        startForeground(
+          NOTIFICATION_ID,
+          notification,
+          ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC,
+        )
+      } else {
+        startForeground(NOTIFICATION_ID, notification)
+      }
+      isInForeground = true
+      true
+    } catch (_: SecurityException) {
+      isInForeground = false
+      false
+    } catch (_: IllegalStateException) {
+      // Covers ForegroundServiceStartNotAllowedException on API 31+ / HyperOS 4
+      isInForeground = false
+      false
+    } catch (_: Throwable) {
+      isInForeground = false
+      false
     }
   }
 
   private fun stopSelfSafely() {
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-      stopForeground(STOP_FOREGROUND_REMOVE)
-    } else {
-      @Suppress("DEPRECATION")
-      stopForeground(true)
+    if (isInForeground) {
+      runCatching {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+          stopForeground(STOP_FOREGROUND_REMOVE)
+        } else {
+          @Suppress("DEPRECATION")
+          stopForeground(true)
+        }
+      }
+      isInForeground = false
     }
-    stopSelf()
+    runCatching { stopSelf() }
   }
 
   private fun createNotificationChannel() {
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-      val channel =
-        NotificationChannel(
-            CHANNEL_ID,
-            "YodaSave Background Downloads",
-            NotificationManager.IMPORTANCE_LOW,
-          )
-          .apply {
-            description = "Shows real-time progress for active media downloads"
-            setShowBadge(false)
-          }
-      val nm = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
-      nm.createNotificationChannel(channel)
+      runCatching {
+        val channel =
+          NotificationChannel(
+              CHANNEL_ID,
+              "YodaSave Background Downloads",
+              NotificationManager.IMPORTANCE_LOW,
+            )
+            .apply {
+              description = "Shows real-time progress for active media downloads"
+              setShowBadge(false)
+            }
+        val nm = getSystemService(NOTIFICATION_SERVICE) as? NotificationManager
+        nm?.createNotificationChannel(channel)
+      }
     }
   }
 
@@ -170,7 +206,7 @@ class DownloadQueueService : Service() {
       else "Preparing download queue…"
 
     return NotificationCompat.Builder(this, CHANNEL_ID)
-      .setSmallIcon(R.drawable.ic_launcher_foreground)
+      .setSmallIcon(R.drawable.ic_notification_download)
       .setContentTitle("YodaSave Downloads")
       .setContentText(contentText)
       .setOngoing(true)

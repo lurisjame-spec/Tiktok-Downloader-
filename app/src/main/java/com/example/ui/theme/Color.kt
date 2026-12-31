@@ -2,56 +2,66 @@ package com.example.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-// SnapTube-Inspired Dark Navy / Black Glassmorphism + Red / Orange / Purple Gradient Accents
-val ObsidianBg = Color(0xFF060810)
-val DarkNavyBg = Color(0xFF0D1220)
-val ObsidianSurface = Color(0xFF13192B)
-val ObsidianSurfaceHigh = Color(0xFF1C243C)
+// Classic Aero Glass — Midnight Sapphire (Dark)
+val ObsidianBg = Color(0xFF061120)
+val DarkNavyBg = Color(0xFF0E2544)
+val ObsidianSurface = Color(0xFF10243E)
+val ObsidianSurfaceHigh = Color(0xFF18365C)
 
-// Light Glassmorphism Surfaces
-val LightBg = Color(0xFFF3F5FB)
-val LightBgBottom = Color(0xFFE8ECF7)
-val LightSurface = Color(0xFFFFFFFF)
-val LightSurfaceHigh = Color(0xFFF7F9FE)
+// Classic Aero Glass — Glacial Crystal Sky (Light)
+val LightBg = Color(0xFFDCECFB)
+val LightBgBottom = Color(0xFFC3DDF6)
+val LightSurface = Color(0xFFF4F9FF)
+val LightSurfaceHigh = Color(0xFFFFFFFF)
 
-// Brand Gradient Trio: Red -> Orange -> Purple
-val SnapRed = Color(0xFFFF2A54)
-val SnapOrange = Color(0xFFFF7A18)
-val SnapPurple = Color(0xFF8B5CF6)
+// Signature Classic Aero Accents (Sapphire / Aqua / Cerulean)
+val AeroSapphire = Color(0xFF0E74E0)
+val AeroAqua = Color(0xFF28B8F6)
+val AeroIce = Color(0xFF6DD5FA)
+val AeroDeepBlue = Color(0xFF0A4DA2)
 
-// Legacy aliases mapped cleanly to SnapTube-inspired accent tokens
-val PrismCyan = SnapOrange
-val PrismCoral = SnapRed
-val PrismViolet = SnapPurple
+// Semantic aliases so all screens inherit the cohesive Classic Aero palette
+val SnapRed = AeroSapphire
+val SnapOrange = AeroAqua
+val SnapPurple = AeroDeepBlue
+val PrismCyan = AeroAqua
+val PrismCoral = AeroSapphire
+val PrismViolet = AeroIce
 
-// Glass Fills & Borders (Dark)
-val GlassFillTop = Color(0x1EFFFFFF)
-val GlassFillBottom = Color(0x0AFFFFFF)
-val GlassFillElevated = Color(0x28FFFFFF)
-val GlassBorderHighlight = Color(0x3DFFFFFF)
-val GlassBorderSubtle = Color(0x18FFFFFF)
-val DarkModalFillTop = Color(0xF5151C30)
-val DarkModalFillBottom = Color(0xF50B0F1B)
+// Classic Aero Glass Panel Fills & Specular Sheen (Dark)
+val GlassFillTop = Color(0x38FFFFFF)
+val GlassFillBottom = Color(0x160C2340)
+val GlassFillElevated = Color(0x48E8F4FF)
+val GlassSheenTop = Color(0x30FFFFFF)
+val GlassSheenMid = Color(0x0CFFFFFF)
+val GlassBorderHighlight = Color(0x99FFFFFF)
+val GlassBorderOuter = Color(0x66020A14)
+val GlassBorderSubtle = Color(0x33BFE6FF)
+val DarkModalFillTop = Color(0xF2122A48)
+val DarkModalFillBottom = Color(0xF5081526)
 
-// Glass Fills & Borders (Light)
-val LightGlassFillTop = Color(0xCCFFFFFF)
-val LightGlassFillBottom = Color(0x99FFFFFF)
-val LightGlassFillElevated = Color(0xEAFFFFFF)
+// Classic Aero Glass Panel Fills & Specular Sheen (Light)
+val LightGlassFillTop = Color(0xD8FFFFFF)
+val LightGlassFillBottom = Color(0x9BE4F1FE)
+val LightGlassFillElevated = Color(0xF0FFFFFF)
+val LightGlassSheenTop = Color(0xAAFFFFFF)
+val LightGlassSheenMid = Color(0x28FFFFFF)
 val LightGlassBorderHighlight = Color(0xFFFFFFFF)
-val LightGlassBorderSubtle = Color(0x1F121828)
+val LightGlassBorderOuter = Color(0x443B6EA5)
+val LightGlassBorderSubtle = Color(0x441E5A99)
 val LightModalFillTop = Color(0xFCFFFFFF)
-val LightModalFillBottom = Color(0xFAF0F4FC)
+val LightModalFillBottom = Color(0xF5E4F1FE)
 
 // Semantic Status Colors
-val SuccessEmerald = Color(0xFF22C55E)
+val SuccessEmerald = Color(0xFF16A34A)
 val WarningAmber = Color(0xFFF59E0B)
-val ErrorCrimson = Color(0xFFEF4444)
+val ErrorCrimson = Color(0xFFDC2626)
 
 // Text Tokens
-val TextPrimary = Color(0xFFFFFFFF)
-val TextSecondary = Color(0xFFB4BED4)
-val TextMuted = Color(0xFF717C96)
+val TextPrimary = Color(0xFFF6FBFF)
+val TextSecondary = Color(0xFFC2D7EE)
+val TextMuted = Color(0xFF88A6C7)
 
-val LightTextPrimary = Color(0xFF0E1320)
-val LightTextSecondary = Color(0xFF4B556B)
-val LightTextMuted = Color(0xFF7D879C)
+val LightTextPrimary = Color(0xFF0A1E36)
+val LightTextSecondary = Color(0xFF2D4B6E)
+val LightTextMuted = Color(0xFF5D7A9C)

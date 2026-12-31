@@ -98,6 +98,7 @@ abstract class AppDatabase : RoomDatabase() {
                 "yodasave_vault.db",
               )
               .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+              .fallbackToDestructiveMigration(dropAllTables = true)
               .build()
               .also { instance = it }
         }

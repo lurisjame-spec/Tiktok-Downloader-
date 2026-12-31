@@ -55,6 +55,9 @@ data class DownloaderUiState(
   val activePreviewMediaUri: String? = null,
   val activePreviewTitle: String? = null,
   val activePreviewIsAudio: Boolean = false,
+  val activePreviewCoverUrl: String? = null,
+  val activePreviewFormatLabel: String = "Media",
+  val activePreviewMimeType: String = "video/mp4",
   val trendingVideos: List<TrendingVideoItem> = emptyList(),
   val isTrendingLoading: Boolean = false,
   val trendingError: String? = null,
@@ -486,13 +489,33 @@ class DownloaderViewModel(application: Application) : AndroidViewModel(applicati
   }
 
   fun openVaultPlayer(record: DownloadRecordEntity) {
+    val fmt = DownloadFormat.entries.firstOrNull { it.name == record.format } ?: DownloadFormat.MP4_HD
     _uiState.update {
       it.copy(
         activePreviewMediaUri = record.mediaUri,
         activePreviewTitle = record.title,
-        activePreviewIsAudio =
-          record.format == DownloadFormat.MP3_AUDIO.name ||
-            record.format == DownloadFormat.M4A_AUDIO.name,
+        activePreviewIsAudio = fmt.isAudio,
+        activePreviewCoverUrl = record.coverUrl,
+        activePreviewFormatLabel = fmt.shortTag,
+        activePreviewMimeType = fmt.mimeType,
+      )
+    }
+  }
+
+  fun openBuiltInPlayer(
+    mediaUri: String,
+    title: String,
+    format: DownloadFormat,
+    coverUrl: String? = null,
+  ) {
+    _uiState.update {
+      it.copy(
+        activePreviewMediaUri = mediaUri,
+        activePreviewTitle = title,
+        activePreviewIsAudio = format.isAudio,
+        activePreviewCoverUrl = coverUrl,
+        activePreviewFormatLabel = format.shortTag,
+        activePreviewMimeType = format.mimeType,
       )
     }
   }
@@ -503,6 +526,9 @@ class DownloaderViewModel(application: Application) : AndroidViewModel(applicati
         activePreviewMediaUri = null,
         activePreviewTitle = null,
         activePreviewIsAudio = false,
+        activePreviewCoverUrl = null,
+        activePreviewFormatLabel = "Media",
+        activePreviewMimeType = "video/mp4",
       )
     }
   }

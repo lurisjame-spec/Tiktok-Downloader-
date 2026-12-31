@@ -20,9 +20,12 @@ data class YodaGlassTokens(
   val glassTop: Color,
   val glassBottom: Color,
   val glassElevated: Color,
+  val sheenTop: Color,
+  val sheenMid: Color,
   val modalTop: Color,
   val modalBottom: Color,
   val borderHighlight: Color,
+  val borderOuter: Color,
   val borderSubtle: Color,
   val dockBackgroundTop: Color,
   val dockBackgroundBottom: Color,
@@ -40,16 +43,19 @@ private val DarkGlassTokens =
     glassTop = GlassFillTop,
     glassBottom = GlassFillBottom,
     glassElevated = GlassFillElevated,
+    sheenTop = GlassSheenTop,
+    sheenMid = GlassSheenMid,
     modalTop = DarkModalFillTop,
     modalBottom = DarkModalFillBottom,
     borderHighlight = GlassBorderHighlight,
+    borderOuter = GlassBorderOuter,
     borderSubtle = GlassBorderSubtle,
-    dockBackgroundTop = Color(0xE013192B),
-    dockBackgroundBottom = Color(0xEC090C16),
+    dockBackgroundTop = Color(0xDC1B3C66),
+    dockBackgroundBottom = Color(0xEB0A192E),
     textPrimary = TextPrimary,
     textSecondary = TextSecondary,
     textMuted = TextMuted,
-    trackColor = Color.White.copy(alpha = 0.12f),
+    trackColor = Color(0x2EFFFFFF),
   )
 
 private val LightGlassTokens =
@@ -60,35 +66,41 @@ private val LightGlassTokens =
     glassTop = LightGlassFillTop,
     glassBottom = LightGlassFillBottom,
     glassElevated = LightGlassFillElevated,
+    sheenTop = LightGlassSheenTop,
+    sheenMid = LightGlassSheenMid,
     modalTop = LightModalFillTop,
     modalBottom = LightModalFillBottom,
     borderHighlight = LightGlassBorderHighlight,
+    borderOuter = LightGlassBorderOuter,
     borderSubtle = LightGlassBorderSubtle,
-    dockBackgroundTop = Color(0xEEFFFFFF),
-    dockBackgroundBottom = Color(0xE8F3F5FB),
+    dockBackgroundTop = Color(0xF0FFFFFF),
+    dockBackgroundBottom = Color(0xDCE0EFFD),
     textPrimary = LightTextPrimary,
     textSecondary = LightTextSecondary,
     textMuted = LightTextMuted,
-    trackColor = Color(0x1A121828),
+    trackColor = Color(0x240E4B87),
   )
 
 val LocalGlassTokens = staticCompositionLocalOf { DarkGlassTokens }
 
 val BrandGradientBrush: Brush
-  get() = Brush.linearGradient(listOf(SnapRed, SnapOrange, SnapPurple))
+  get() = Brush.verticalGradient(listOf(AeroAqua, AeroSapphire, AeroDeepBlue))
+
+val BrandAccentHorizontalBrush: Brush
+  get() = Brush.horizontalGradient(listOf(AeroSapphire, AeroAqua, AeroIce))
 
 private val YodaSaveDarkColorScheme =
   darkColorScheme(
-    primary = SnapRed,
+    primary = AeroAqua,
     onPrimary = Color.White,
-    primaryContainer = Color(0x2EFF2A54),
+    primaryContainer = Color(0x3828B8F6),
     onPrimaryContainer = Color.White,
-    secondary = SnapOrange,
+    secondary = AeroSapphire,
     onSecondary = Color.White,
-    secondaryContainer = Color(0x2EFF7A18),
+    secondaryContainer = Color(0x380E74E0),
     onSecondaryContainer = Color.White,
-    tertiary = SnapPurple,
-    onTertiary = Color.White,
+    tertiary = AeroIce,
+    onTertiary = Color(0xFF061529),
     background = ObsidianBg,
     onBackground = TextPrimary,
     surface = ObsidianSurface,
@@ -102,15 +114,15 @@ private val YodaSaveDarkColorScheme =
 
 private val YodaSaveLightColorScheme =
   lightColorScheme(
-    primary = SnapRed,
+    primary = AeroSapphire,
     onPrimary = Color.White,
-    primaryContainer = Color(0x1FFF2A54),
-    onPrimaryContainer = SnapRed,
-    secondary = SnapOrange,
+    primaryContainer = Color(0x280E74E0),
+    onPrimaryContainer = AeroDeepBlue,
+    secondary = AeroAqua,
     onSecondary = Color.White,
-    secondaryContainer = Color(0x1FFF7A18),
-    onSecondaryContainer = SnapOrange,
-    tertiary = SnapPurple,
+    secondaryContainer = Color(0x2828B8F6),
+    onSecondaryContainer = AeroDeepBlue,
+    tertiary = AeroDeepBlue,
     onTertiary = Color.White,
     background = LightBg,
     onBackground = LightTextPrimary,
@@ -125,9 +137,9 @@ private val YodaSaveLightColorScheme =
 
 private val YodaSaveShapes =
   Shapes(
-    small = RoundedCornerShape(14.dp),
-    medium = RoundedCornerShape(22.dp),
-    large = RoundedCornerShape(28.dp),
+    small = RoundedCornerShape(10.dp),
+    medium = RoundedCornerShape(16.dp),
+    large = RoundedCornerShape(22.dp),
   )
 
 object YodaTheme {

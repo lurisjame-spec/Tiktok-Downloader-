@@ -62,10 +62,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -83,19 +86,23 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import com.example.ui.components.AeroSplashOverlay
+import com.example.ui.components.BuiltInMediaPlayerDialog
 import com.example.ui.components.PrismAtmosphericBackdrop
 import com.example.ui.screens.BrowserScreen
 import com.example.ui.screens.DownloadSheetDialog
 import com.example.ui.screens.DownloadsManagerScreen
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.SettingsScreen
+import com.example.ui.theme.AeroAqua
+import com.example.ui.theme.AeroSapphire
 import com.example.ui.theme.BrandGradientBrush
-import com.example.ui.theme.SnapOrange
-import com.example.ui.theme.SnapRed
 import com.example.ui.theme.YodaSaveTheme
 import com.example.ui.theme.YodaTheme
 import com.example.ui.viewmodel.DownloaderViewModel
 import com.example.ui.viewmodel.QueueViewModel
+import com.example.util.openInSystemPlayer
+import com.example.util.shareMediaUri
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
@@ -149,10 +156,11 @@ class MainActivity : ComponentActivity() {
   }
 
   private fun extractSharedIntentText(intent: Intent?): String? {
-    if (intent?.action == Intent.ACTION_SEND && intent.type == "text/plain") {
-      return intent.getStringExtra(Intent.EXTRA_TEXT)
-    }
-    return null
+    return runCatching {
+      if (intent?.action == Intent.ACTION_SEND && intent.type == "text/plain") {
+        intent.getStringExtra(Intent.EXTRA_TEXT)
+      } else null
+    }.getOrNull()
   }
 }
 
@@ -166,18 +174,20 @@ fun YodaSaveApp(viewModel: DownloaderViewModel, queueViewModel: QueueViewModel) 
   val snackbarHostState = remember { SnackbarHostState() }
   val scope = rememberCoroutineScope()
 
-  var showBulkDialog by remember { mutableStateOf(false) }
+  var showSplash by rememberSaveable { mutableStateOf(true) }
 
   val notificationLauncher =
     rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { _ -> }
 
   val requestNotificationsIfNeeded = {
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-      val granted =
-        ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) ==
-          PackageManager.PERMISSION_GRANTED
-      if (!granted) {
-        notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+      runCatching {
+        val granted =
+          ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) ==
+            PackageManager.PERMISSION_GRANTED
+        if (!granted) {
+          notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
       }
     }
   }
@@ -193,7 +203,6 @@ fun YodaSaveApp(viewModel: DownloaderViewModel, queueViewModel: QueueViewModel) 
   val queueMetrics by queueViewModel.metrics.collectAsStateWithLifecycle()
   val queueSettings by queueViewModel.settings.collectAsStateWithLifecycle()
   val networkState by queueViewModel.networkState.collectAsStateWithLifecycle()
-  val queueExtras by queueViewModel.extras.collectAsStateWithLifecycle()
 
   val destinations = remember {
     listOf(
@@ -229,11 +238,17 @@ fun YodaSaveApp(viewModel: DownloaderViewModel, queueViewModel: QueueViewModel) 
   }
 
   val navigateTo: (Any) -> Unit = { route ->
-    navController.navigate(route) {
-      popUpTo(navController.graph.findStartDestination().id) { saveState = true }
-      launchSingleTop = true
-      restoreState = true
+    runCatching {
+      navController.navigate(route) {
+        popUpTo(navController.graph.findStartDestination().id) { saveState = true }
+        launchSingleTop = true
+        restoreState = true
+      }
     }
+  }
+
+  val showMessage: (String) -> Unit = { msg ->
+    scope.launch { snackbarHostState.showSnackbar(msg) }
   }
 
   BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
@@ -250,7 +265,7 @@ fun YodaSaveApp(viewModel: DownloaderViewModel, queueViewModel: QueueViewModel) 
           if (useRail) {
             NavigationRail(
               containerColor = tokens.dockBackgroundTop,
-              modifier = Modifier.fillMaxHeight().border(0.75.dp, tokens.borderSubtle),
+              modifier = Modifier.fillMaxHeight().border(0.9.dp, tokens.borderSubtle),
             ) {
               destinations.forEach { item ->
                 val selected = currentDestination?.hasRoute(item.route::class) == true
@@ -262,7 +277,7 @@ fun YodaSaveApp(viewModel: DownloaderViewModel, queueViewModel: QueueViewModel) 
                     NavigationRailItemDefaults.colors(
                       selectedIconColor = Color.White,
                       selectedTextColor = tokens.textPrimary,
-                      indicatorColor = SnapRed,
+                      indicatorColor = AeroSapphire,
                       unselectedIconColor = tokens.textMuted,
                       unselectedTextColor = tokens.textMuted,
                     ),
@@ -272,7 +287,7 @@ fun YodaSaveApp(viewModel: DownloaderViewModel, queueViewModel: QueueViewModel) 
                       selected = selected,
                       badgeCount =
                         if (item.route == DownloadsRoute) queueMetrics.remainingCount else 0,
-                      badgeColor = SnapOrange,
+                      badgeColor = AeroAqua,
                       unselectedColor = tokens.textMuted,
                     )
                   },
@@ -308,13 +323,9 @@ fun YodaSaveApp(viewModel: DownloaderViewModel, queueViewModel: QueueViewModel) 
                     viewModel.openInBrowser(url)
                     navigateTo(BrowserRoute)
                   },
-                  onOpenBulkImport = {
-                    showBulkDialog = true
-                    navigateTo(DownloadsRoute)
-                  },
                   onOpenSettings = { navigateTo(SettingsRoute) },
                   onRetryTrending = viewModel::loadTrending,
-                  onShowMessage = { msg -> scope.launch { snackbarHostState.showSnackbar(msg) } },
+                  onShowMessage = showMessage,
                 )
               }
 
@@ -338,25 +349,8 @@ fun YodaSaveApp(viewModel: DownloaderViewModel, queueViewModel: QueueViewModel) 
                   metrics = queueMetrics,
                   settings = queueSettings,
                   networkState = networkState,
-                  extras = queueExtras,
                   historyItems = historyItems,
                   historyFilter = historyFilter,
-                  activePreviewMediaUri = uiState.activePreviewMediaUri,
-                  activePreviewTitle = uiState.activePreviewTitle,
-                  showBulkDialog = showBulkDialog,
-                  onSetShowBulkDialog = { showBulkDialog = it },
-                  onBulkTextChanged = queueViewModel::updateBulkInputText,
-                  onSelectBulkFormat = queueViewModel::selectBulkFormat,
-                  onToggleBulkWatermarkFree = queueViewModel::toggleBulkWatermarkFree,
-                  onImportBulkText = {
-                    if (appSettings.notificationsEnabled) requestNotificationsIfNeeded()
-                    queueViewModel.enqueueFromBulkText(autoStart = true)
-                  },
-                  onImportTxtUri = { uri ->
-                    if (appSettings.notificationsEnabled) requestNotificationsIfNeeded()
-                    queueViewModel.importFromTxtFile(uri, autoStart = true)
-                  },
-                  onClearImportBanner = queueViewModel::clearImportFeedback,
                   onStartOrResumeAll = {
                     if (appSettings.notificationsEnabled) requestNotificationsIfNeeded()
                     queueViewModel.startOrResumeQueue()
@@ -379,10 +373,9 @@ fun YodaSaveApp(viewModel: DownloaderViewModel, queueViewModel: QueueViewModel) 
                   onCancelTask = queueViewModel::cancelTask,
                   onSelectHistoryFilter = viewModel::setHistoryFilter,
                   onPlayHistoryItem = viewModel::openVaultPlayer,
-                  onClosePlayer = viewModel::closeVaultPlayer,
                   onDeleteHistoryItem = viewModel::deleteHistoryItem,
                   onClearHistory = viewModel::clearHistory,
-                  onShowMessage = { msg -> scope.launch { snackbarHostState.showSnackbar(msg) } },
+                  onShowMessage = showMessage,
                 )
               }
 
@@ -407,7 +400,7 @@ fun YodaSaveApp(viewModel: DownloaderViewModel, queueViewModel: QueueViewModel) 
         }
 
         if (!useRail) {
-          FloatingGlassTabBar(
+          FloatingAeroDockBar(
             destinations = destinations,
             currentDestination = currentDestination,
             queueRemaining = queueMetrics.remainingCount,
@@ -415,13 +408,13 @@ fun YodaSaveApp(viewModel: DownloaderViewModel, queueViewModel: QueueViewModel) 
             modifier =
               Modifier.align(Alignment.BottomCenter)
                 .navigationBarsPadding()
-                .padding(horizontal = 16.dp, vertical = 10.dp),
+                .padding(horizontal = 14.dp, vertical = 10.dp),
           )
         }
       }
     }
 
-    // Download Screen Modal Sheet (triggered from Home link paste, Trending tap, or Browser video detection)
+    // Download Screen Modal Sheet
     DownloadSheetDialog(
       uiState = uiState,
       onDismiss = viewModel::dismissDownloadSheet,
@@ -439,24 +432,45 @@ fun YodaSaveApp(viewModel: DownloaderViewModel, queueViewModel: QueueViewModel) 
         if (appSettings.notificationsEnabled) requestNotificationsIfNeeded()
         viewModel.addToDownloadQueue { added ->
           viewModel.dismissDownloadSheet()
-          scope.launch {
-            snackbarHostState.showSnackbar(
-              if (added) "Added to Download Manager" else "Already in queue"
-            )
-          }
+          showMessage(if (added) "Added to Download List" else "Already in download list")
           navigateTo(DownloadsRoute)
         }
       },
       onCancelDownload = viewModel::cancelDownload,
       onRetryDownload = viewModel::retryDownload,
       onResetDownload = viewModel::resetDownloadState,
-      onShowMessage = { msg -> scope.launch { snackbarHostState.showSnackbar(msg) } },
+      onPlayBuiltIn = { uri, title, format, coverUrl ->
+        viewModel.openBuiltInPlayer(uri, title, format, coverUrl)
+      },
+      onShowMessage = showMessage,
+    )
+
+    // Root-level Built-in Media Player Dialog (video & audio)
+    uiState.activePreviewMediaUri?.let { mediaUri ->
+      BuiltInMediaPlayerDialog(
+        mediaUri = mediaUri,
+        title = uiState.activePreviewTitle ?: "Saved Media",
+        isAudio = uiState.activePreviewIsAudio,
+        coverUrl = uiState.activePreviewCoverUrl,
+        formatLabel = uiState.activePreviewFormatLabel,
+        onClose = viewModel::closeVaultPlayer,
+        onOpenExternal = { openInSystemPlayer(context, mediaUri, showMessage) },
+        onShare = {
+          shareMediaUri(context, mediaUri, uiState.activePreviewMimeType, showMessage)
+        },
+      )
+    }
+
+    // Opening Aero Glass Logo Animation Overlay
+    AeroSplashOverlay(
+      visible = showSplash,
+      onFinished = { showSplash = false },
     )
   }
 }
 
 @Composable
-private fun FloatingGlassTabBar(
+private fun FloatingAeroDockBar(
   destinations: List<NavDestinationItem>,
   currentDestination: androidx.navigation.NavDestination?,
   queueRemaining: Int,
@@ -464,18 +478,28 @@ private fun FloatingGlassTabBar(
   modifier: Modifier = Modifier,
 ) {
   val tokens = YodaTheme.glass
-  val shape = RoundedCornerShape(30.dp)
+  val shape = RoundedCornerShape(20.dp)
   Row(
     modifier =
       modifier
-        .widthIn(max = 500.dp)
+        .widthIn(max = 520.dp)
         .fillMaxWidth()
         .clip(shape)
         .background(
           Brush.verticalGradient(listOf(tokens.dockBackgroundTop, tokens.dockBackgroundBottom))
         )
+        .drawWithContent {
+          drawRect(
+            brush =
+              Brush.verticalGradient(
+                listOf(Color.White.copy(alpha = if (tokens.isDark) 0.24f else 0.72f), Color.Transparent)
+              ),
+            size = Size(size.width, size.height * 0.42f),
+          )
+          drawContent()
+        }
         .border(
-          width = 0.85.dp,
+          width = 1.dp,
           brush = Brush.verticalGradient(listOf(tokens.borderHighlight, tokens.borderSubtle)),
           shape = shape,
         )
@@ -485,12 +509,16 @@ private fun FloatingGlassTabBar(
   ) {
     destinations.forEach { item ->
       val selected = currentDestination?.hasRoute(item.route::class) == true
-      val pillShape = RoundedCornerShape(22.dp)
+      val pillShape = RoundedCornerShape(14.dp)
       val badgeCount = if (item.route == DownloadsRoute) queueRemaining else 0
 
       val itemBg =
-        if (selected) Modifier.background(BrandGradientBrush)
-        else Modifier.background(Color.Transparent)
+        if (selected) {
+          Modifier.background(BrandGradientBrush)
+            .border(0.9.dp, Color.White.copy(alpha = 0.7f), pillShape)
+        } else {
+          Modifier.background(Color.Transparent)
+        }
 
       Column(
         modifier =
@@ -500,7 +528,7 @@ private fun FloatingGlassTabBar(
             .then(itemBg)
             .clickable(
               interactionSource = remember { MutableInteractionSource() },
-              indication = ripple(color = SnapOrange.copy(alpha = 0.25f)),
+              indication = ripple(color = AeroAqua.copy(alpha = 0.25f)),
               onClick = { onNavigate(item.route) },
             )
             .padding(vertical = 6.dp)
@@ -512,7 +540,7 @@ private fun FloatingGlassTabBar(
           item = item,
           selected = selected,
           badgeCount = badgeCount,
-          badgeColor = SnapOrange,
+          badgeColor = AeroAqua,
           unselectedColor = tokens.textMuted,
         )
         Text(
