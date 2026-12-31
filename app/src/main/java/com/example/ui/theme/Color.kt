@@ -20,10 +20,43 @@ val AeroAqua = Color(0xFF28B8F6)
 val AeroIce = Color(0xFF6DD5FA)
 val AeroDeepBlue = Color(0xFF0A4DA2)
 
-// Semantic aliases so all screens inherit the cohesive Classic Aero palette
-val SnapRed = AeroSapphire
-val SnapOrange = AeroAqua
-val SnapPurple = AeroDeepBlue
+// Theme 1 — Cyberpunk Neon
+val CyberBgTop = Color(0xFF0B0520)
+val CyberBgMid = Color(0xFF140A34)
+val CyberBgBottom = Color(0xFF050212)
+val CyberSurface = Color(0xFF130B2E)
+val CyberSurfaceHigh = Color(0xFF1E1245)
+val CyberCyan = Color(0xFF00F0FF)
+val CyberMagenta = Color(0xFFFF1E8E)
+val CyberViolet = Color(0xFF8B5CF6)
+val CyberDeepViolet = Color(0xFF4C1D95)
+
+// Theme 3 — Emerald Matrix
+val EmeraldBgTop = Color(0xFF041C16)
+val EmeraldBgMid = Color(0xFF072E24)
+val EmeraldBgBottom = Color(0xFF02100C)
+val EmeraldSurface = Color(0xFF08261E)
+val EmeraldSurfaceHigh = Color(0xFF0E3B2F)
+val EmeraldMint = Color(0xFF2AF598)
+val EmeraldCore = Color(0xFF059669)
+val EmeraldJade = Color(0xFF6EE7B7)
+val EmeraldDeep = Color(0xFF065F46)
+
+// Theme 4 — Sunset Amber
+val SunsetBgTop = Color(0xFF210C09)
+val SunsetBgMid = Color(0xFF33140E)
+val SunsetBgBottom = Color(0xFF120605)
+val SunsetSurface = Color(0xFF2A110C)
+val SunsetSurfaceHigh = Color(0xFF3E1912)
+val SunsetGold = Color(0xFFFFB703)
+val SunsetOrange = Color(0xFFF97316)
+val SunsetCoral = Color(0xFFFB7185)
+val SunsetDeep = Color(0xFF9A3412)
+
+// Semantic aliases so legacy references stay cohesive
+val SnapRed = CyberMagenta
+val SnapOrange = CyberCyan
+val SnapPurple = CyberViolet
 val PrismCyan = AeroAqua
 val PrismCoral = AeroSapphire
 val PrismViolet = AeroIce

@@ -114,20 +114,19 @@ fun PrismAtmosphericBackdrop(modifier: Modifier = Modifier) {
         .fillMaxSize()
         .background(
           Brush.verticalGradient(
-            if (tokens.isDark) listOf(Color(0xFF0A1D38), Color(0xFF0D2545), Color(0xFF050F1E))
-            else listOf(Color(0xFFEAF5FF), Color(0xFFD0E7FB), Color(0xFFBCE0FA))
+            listOf(tokens.backdropTop, tokens.backdropMid, tokens.backdropBottom)
           )
         )
   ) {
     val w = size.width
     val h = size.height
 
-    // Luminous top-left sky orb
+    // Luminous top-left accent orb
     val topOrb = Offset(w * (0.20f + 0.05f * cos(drift)), h * (0.10f + 0.03f * sin(drift)))
     drawCircle(
       brush =
         Brush.radialGradient(
-          colors = listOf(AeroAqua.copy(alpha = glowAlpha), Color.Transparent),
+          colors = listOf(tokens.backdropOrbA.copy(alpha = glowAlpha), Color.Transparent),
           center = topOrb,
           radius = w * 0.92f,
         ),
@@ -135,13 +134,13 @@ fun PrismAtmosphericBackdrop(modifier: Modifier = Modifier) {
       radius = w * 0.92f,
     )
 
-    // Deep sapphire bottom-right glow
+    // Secondary bottom-right atmospheric glow
     val bottomOrb =
       Offset(w * (0.82f + 0.04f * sin(drift * 0.8f)), h * (0.78f + 0.04f * cos(drift * 0.8f)))
     drawCircle(
       brush =
         Brush.radialGradient(
-          colors = listOf(AeroSapphire.copy(alpha = glowAlpha * 0.95f), Color.Transparent),
+          colors = listOf(tokens.backdropOrbB.copy(alpha = glowAlpha * 0.95f), Color.Transparent),
           center = bottomOrb,
           radius = w * 0.95f,
         ),
@@ -149,7 +148,7 @@ fun PrismAtmosphericBackdrop(modifier: Modifier = Modifier) {
       radius = w * 0.95f,
     )
 
-    // Sweeping classic Aero diagonal light ribbon
+    // Sweeping diagonal light ribbon
     val shift = sin(drift * 0.6f) * h * 0.03f
     val ribbon =
       Path().apply {
@@ -180,9 +179,9 @@ fun PrismAtmosphericBackdrop(modifier: Modifier = Modifier) {
           colors =
             listOf(
               Color.Transparent,
-              AeroIce.copy(alpha = ribbonAlpha),
+              tokens.accentTertiary.copy(alpha = ribbonAlpha),
               Color.White.copy(alpha = ribbonAlpha * 0.85f),
-              AeroAqua.copy(alpha = ribbonAlpha * 0.7f),
+              tokens.accentPrimary.copy(alpha = ribbonAlpha * 0.7f),
               Color.Transparent,
             )
         ),
@@ -219,7 +218,7 @@ fun PrismAtmosphericBackdrop(modifier: Modifier = Modifier) {
             listOf(
               Color.Transparent,
               Color.White.copy(alpha = ribbonAlpha * 0.6f),
-              AeroIce.copy(alpha = ribbonAlpha * 0.5f),
+              tokens.accentSecondary.copy(alpha = ribbonAlpha * 0.55f),
               Color.Transparent,
             )
         ),
@@ -261,7 +260,7 @@ fun GlassCard(
     if (onClick != null) {
       Modifier.clickable(
         interactionSource = remember { MutableInteractionSource() },
-        indication = ripple(color = AeroAqua.copy(alpha = 0.25f)),
+        indication = ripple(color = tokens.accentPrimary.copy(alpha = 0.25f)),
         onClick = onClick,
       )
     } else {
@@ -344,7 +343,7 @@ fun PrismPrimaryButton(
 
   val shape = RoundedCornerShape(14.dp)
   val bgBrush =
-    if (enabled) BrandGradientBrush
+    if (enabled) tokens.brandGradientBrush
     else Brush.verticalGradient(listOf(tokens.trackColor, tokens.trackColor))
 
   Box(
@@ -360,7 +359,7 @@ fun PrismPrimaryButton(
             drawRect(
               brush =
                 Brush.verticalGradient(
-                  colors = listOf(Color.White.copy(alpha = 0.52f), Color.White.copy(alpha = 0.14f))
+                  colors = listOf(Color.White.copy(alpha = 0.45f), Color.White.copy(alpha = 0.10f))
                 ),
               size = Size(size.width, size.height * 0.48f),
             )
@@ -372,7 +371,7 @@ fun PrismPrimaryButton(
           brush =
             Brush.verticalGradient(
               if (enabled) {
-                listOf(Color.White.copy(alpha = 0.85f), AeroDeepBlue.copy(alpha = 0.65f))
+                listOf(Color.White.copy(alpha = 0.85f), tokens.brandBottom.copy(alpha = 0.65f))
               } else {
                 listOf(tokens.borderSubtle, tokens.borderSubtle)
               }
@@ -417,7 +416,7 @@ fun GlassActionChip(
   onClick: () -> Unit,
   modifier: Modifier = Modifier,
   selected: Boolean = false,
-  accentColor: Color = AeroAqua,
+  accentColor: Color = YodaTheme.glass.accentPrimary,
   leadingIcon: (@Composable () -> Unit)? = null,
 ) {
   val tokens = YodaTheme.glass
@@ -434,7 +433,7 @@ fun GlassActionChip(
   val bgBrush =
     if (selected) {
       Brush.verticalGradient(
-        listOf(accentColor.copy(alpha = 0.42f), AeroDeepBlue.copy(alpha = 0.32f))
+        listOf(accentColor.copy(alpha = 0.44f), tokens.brandBottom.copy(alpha = 0.34f))
       )
     } else {
       Brush.verticalGradient(listOf(tokens.glassTop, tokens.glassBottom))
@@ -490,7 +489,7 @@ fun GlassActionChip(
 @Composable
 fun GlassBadge(
   text: String,
-  accentColor: Color = AeroAqua,
+  accentColor: Color = YodaTheme.glass.accentPrimary,
   modifier: Modifier = Modifier,
 ) {
   val tokens = YodaTheme.glass
@@ -516,7 +515,7 @@ fun GlassBadge(
 fun CircularTaskProgressRing(
   progress: Float,
   percentageText: String,
-  accentColor: Color = AeroAqua,
+  accentColor: Color = YodaTheme.glass.accentPrimary,
   modifier: Modifier = Modifier,
 ) {
   val tokens = YodaTheme.glass
@@ -542,7 +541,10 @@ fun CircularTaskProgressRing(
         style = Stroke(width = stroke, cap = StrokeCap.Round),
       )
       drawArc(
-        brush = Brush.sweepGradient(listOf(AeroSapphire, accentColor, AeroIce, AeroSapphire)),
+        brush =
+          Brush.sweepGradient(
+            listOf(tokens.accentSecondary, accentColor, tokens.accentTertiary, tokens.accentSecondary)
+          ),
         startAngle = -90f,
         sweepAngle = (animatedProgress * 360f).coerceAtLeast(10f),
         useCenter = false,
@@ -627,7 +629,10 @@ fun AnimatedDownloadRing(
               else (animatedProgress * 360f).coerceAtLeast(10f)
 
             drawArc(
-              brush = Brush.sweepGradient(listOf(AeroSapphire, AeroAqua, AeroIce, AeroSapphire)),
+              brush =
+                Brush.sweepGradient(
+                  listOf(tokens.accentSecondary, tokens.accentPrimary, tokens.accentTertiary, tokens.accentSecondary)
+                ),
               startAngle = -90f,
               sweepAngle = sweep,
               useCenter = false,
@@ -696,7 +701,7 @@ fun AnimatedDownloadRing(
                 Text(
                   text = speedLabel,
                   style = MaterialTheme.typography.labelMedium,
-                  color = AeroAqua,
+                  color = tokens.accentPrimary,
                 )
               }
             }

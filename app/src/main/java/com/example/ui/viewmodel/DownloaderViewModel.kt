@@ -11,11 +11,10 @@ import com.example.data.local.DownloadRecordEntity
 import com.example.data.model.DownloadFormat
 import com.example.data.model.DownloadStreamState
 import com.example.data.model.TikTokMediaMetadata
-import com.example.data.model.TrendingVideoItem
 import com.example.data.network.TikTokResolverService
-import com.example.data.network.UniversalMediaResolver
 import com.example.data.repository.DownloadRepository
 import com.example.data.settings.AppSettingsRepository
+import com.example.data.settings.AppThemeStyle
 import com.example.data.settings.DefaultResolution
 import com.example.data.settings.DownloadLocation
 import com.example.data.settings.UserAppSettings
@@ -49,7 +48,7 @@ data class DownloaderUiState(
   val urlInput: String = "",
   val preferWatermarkFree: Boolean = true,
   val analysisState: AnalysisUiState = AnalysisUiState.Idle,
-  val selectedFormat: DownloadFormat = DownloadFormat.MP4_1080P,
+  val selectedFormat: DownloadFormat = DownloadFormat.MP4_HD,
   val downloadState: DownloadStreamState = DownloadStreamState.Idle,
   val isPreviewPlaying: Boolean = false,
   val activePreviewMediaUri: String? = null,
@@ -58,12 +57,6 @@ data class DownloaderUiState(
   val activePreviewCoverUrl: String? = null,
   val activePreviewFormatLabel: String = "Media",
   val activePreviewMimeType: String = "video/mp4",
-  val trendingVideos: List<TrendingVideoItem> = emptyList(),
-  val isTrendingLoading: Boolean = false,
-  val trendingError: String? = null,
-  val searchResults: List<TrendingVideoItem> = emptyList(),
-  val isSearching: Boolean = false,
-  val searchQueryActive: Boolean = false,
   val browserTargetUrl: String? = null,
 )
 
@@ -75,7 +68,7 @@ class DownloaderViewModel(application: Application) : AndroidViewModel(applicati
   private val repository: DownloadRepository by lazy {
     DownloadRepository(
       context = application.applicationContext,
-      resolver = UniversalMediaResolver(TikTokResolverService()),
+      tikTokResolver = TikTokResolverService(),
       downloader = MediaDownloader(application.applicationContext),
       historyDao = db.downloadHistoryDao(),
       browsingHistoryDao = db.browsingHistoryDao(),
@@ -91,6 +84,13 @@ class DownloaderViewModel(application: Application) : AndroidViewModel(applicati
 
   val browsingHistory: StateFlow<List<BrowsingHistoryEntity>> =
     repository.browsingHistory.stateIn(
+      scope = viewModelScope,
+      started = SharingStarted.WhileSubscribed(5000),
+      initialValue = emptyList(),
+    )
+
+  val recentSavedHistory: StateFlow<List<DownloadRecordEntity>> =
+    repository.history.stateIn(
       scope = viewModelScope,
       started = SharingStarted.WhileSubscribed(5000),
       initialValue = emptyList(),
@@ -131,85 +131,24 @@ class DownloaderViewModel(application: Application) : AndroidViewModel(applicati
 
   private var analyzeJob: Job? = null
   private var downloadJob: Job? = null
-  private var searchJob: Job? = null
-
-  init {
-    loadTrending()
-  }
-
-  fun loadTrending() {
-    viewModelScope.launch {
-      _uiState.update { it.copy(isTrendingLoading = true, trendingError = null) }
-      repository
-        .fetchTrending()
-        .onSuccess { items ->
-          _uiState.update {
-            it.copy(trendingVideos = items, isTrendingLoading = false, trendingError = null)
-          }
-        }
-        .onFailure { err ->
-          _uiState.update {
-            it.copy(
-              isTrendingLoading = false,
-              trendingError = err.message ?: "Unable to fetch trending videos.",
-            )
-          }
-        }
-    }
-  }
 
   fun onUrlChanged(newValue: String) {
-    _uiState.update {
-      if (newValue.isBlank()) {
-        it.copy(urlInput = "", searchQueryActive = false, searchResults = emptyList())
-      } else {
-        it.copy(urlInput = newValue)
-      }
-    }
+    _uiState.update { it.copy(urlInput = newValue) }
   }
 
   fun clearUrl() {
     analyzeJob?.cancel()
-    searchJob?.cancel()
-    _uiState.update {
-      it.copy(
-        urlInput = "",
-        searchQueryActive = false,
-        searchResults = emptyList(),
-        isSearching = false,
-      )
-    }
+    _uiState.update { it.copy(urlInput = "") }
   }
 
-  fun submitSearchOrLink() {
+  fun submitTikTokLink() {
     val raw = _uiState.value.urlInput.trim()
     if (raw.isBlank()) return
-    val extractedUrl = repository.extractAnyUrl(raw)
-    if (extractedUrl != null) {
-      analyzeLink(rawInputOverride = extractedUrl, autoDownloadBestHd = false)
-    } else {
-      performVideoSearch(raw)
-    }
-  }
-
-  private fun performVideoSearch(query: String) {
-    searchJob?.cancel()
-    searchJob =
-      viewModelScope.launch {
-        _uiState.update { it.copy(isSearching = true, searchQueryActive = true) }
-        repository
-          .searchVideos(query)
-          .onSuccess { items ->
-            _uiState.update { it.copy(isSearching = false, searchResults = items) }
-          }
-          .onFailure {
-            _uiState.update { it.copy(isSearching = false, searchResults = emptyList()) }
-          }
-      }
+    analyzeLink(rawInputOverride = raw, autoDownloadBestHd = false)
   }
 
   fun onSharedTextReceived(sharedText: String) {
-    val extracted = repository.extractAnyUrl(sharedText) ?: sharedText.trim()
+    val extracted = repository.extractTikTokUrl(sharedText) ?: sharedText.trim()
     if (extracted.isNotBlank()) {
       _uiState.update { it.copy(urlInput = extracted) }
       analyzeLink(rawInputOverride = extracted, autoDownloadBestHd = false)
@@ -265,7 +204,20 @@ class DownloaderViewModel(application: Application) : AndroidViewModel(applicati
     val raw = (rawInputOverride ?: _uiState.value.urlInput).trim()
     if (raw.isBlank()) {
       _uiState.update {
-        it.copy(analysisState = AnalysisUiState.Error("Paste a video link to continue."))
+        it.copy(analysisState = AnalysisUiState.Error("Paste a TikTok video link to continue."))
+      }
+      return
+    }
+    if (repository.extractTikTokUrl(raw) == null) {
+      _uiState.update {
+        it.copy(
+          urlInput = raw,
+          analysisState =
+            AnalysisUiState.Error(
+              message = "Only TikTok links are supported. Paste a TikTok link (tiktok.com or vm.tiktok.com).",
+              sourceUrl = "https://www.tiktok.com",
+            ),
+        )
       }
       return
     }
@@ -306,7 +258,7 @@ class DownloaderViewModel(application: Application) : AndroidViewModel(applicati
               it.copy(
                 analysisState =
                   AnalysisUiState.Error(
-                    message = error.message ?: "Could not resolve video. Try opening in Browser.",
+                    message = error.message ?: "Could not fetch this TikTok video. Try opening it in the TikTok browser.",
                     sourceUrl = raw,
                   )
               )
@@ -316,76 +268,50 @@ class DownloaderViewModel(application: Application) : AndroidViewModel(applicati
   }
 
   fun analyzeBrowserDetectedStreams(pageUrl: String, pageTitle: String, detectedUrls: List<String>) {
-    val isYouTubeVideo = UniversalMediaResolver.extractYouTubeVideoId(pageUrl) != null
-    if (detectedUrls.isEmpty() || isYouTubeVideo) {
-      analyzeJob?.cancel()
-      analyzeJob =
-        viewModelScope.launch {
-          _uiState.update {
-            it.copy(
-              urlInput = pageUrl,
-              analysisState = AnalysisUiState.Loading,
-              isPreviewPlaying = false,
-              downloadState = DownloadStreamState.Idle,
-            )
-          }
-          val directResult = repository.analyzeLink(pageUrl)
-          val meta =
-            directResult.getOrNull()
-              ?: if (detectedUrls.isNotEmpty()) {
-                val cleaned =
-                  detectedUrls.map { url ->
-                    if (url.contains("googlevideo.com") && url.contains("range=")) {
-                      url.replace(Regex("""[?&]range=[^&]*"""), "")
-                    } else url
-                  }
-                repository.buildFromBrowserStreams(pageUrl, pageTitle, cleaned)
-              } else null
-
-          if (meta != null) {
-            val best =
-              pickDefaultFormat(
-                meta,
-                _uiState.value.preferWatermarkFree,
-                appSettings.value.defaultResolution,
-              )
-            _uiState.update {
-              it.copy(
-                analysisState = AnalysisUiState.Ready(meta),
-                selectedFormat = best,
-              )
-            }
-          } else {
-            val errMsg =
-              directResult.exceptionOrNull()?.message
-                ?: "Could not detect playable stream on this page. Press play on the video and try again."
-            _uiState.update {
-              it.copy(
-                analysisState = AnalysisUiState.Error(message = errMsg, sourceUrl = pageUrl)
-              )
-            }
-          }
-        }
-      return
-    }
-
     analyzeJob?.cancel()
     analyzeJob =
       viewModelScope.launch {
         _uiState.update {
           it.copy(
+            urlInput = pageUrl,
             analysisState = AnalysisUiState.Loading,
             isPreviewPlaying = false,
             downloadState = DownloadStreamState.Idle,
           )
         }
-        val meta = repository.buildFromBrowserStreams(pageUrl, pageTitle, detectedUrls)
-        val best = pickDefaultFormat(meta, _uiState.value.preferWatermarkFree, appSettings.value.defaultResolution)
-        _uiState.update {
-          it.copy(
-            analysisState = AnalysisUiState.Ready(meta),
-            selectedFormat = best,
-          )
+
+        val tikTokDirect =
+          if (repository.extractTikTokUrl(pageUrl) != null) repository.analyzeLink(pageUrl)
+          else null
+
+        val meta =
+          tikTokDirect?.getOrNull()
+            ?: if (detectedUrls.isNotEmpty()) {
+              repository.buildFromBrowserDetectedStreams(pageUrl, pageTitle, detectedUrls)
+            } else null
+
+        if (meta != null) {
+          val best =
+            pickDefaultFormat(
+              meta,
+              _uiState.value.preferWatermarkFree,
+              appSettings.value.defaultResolution,
+            )
+          _uiState.update {
+            it.copy(
+              analysisState = AnalysisUiState.Ready(meta),
+              selectedFormat = best,
+            )
+          }
+        } else {
+          val errMsg =
+            tikTokDirect?.exceptionOrNull()?.message
+              ?: "Open a TikTok video page or press play, then tap Download."
+          _uiState.update {
+            it.copy(
+              analysisState = AnalysisUiState.Error(message = errMsg, sourceUrl = pageUrl)
+            )
+          }
         }
       }
   }
@@ -520,6 +446,24 @@ class DownloaderViewModel(application: Application) : AndroidViewModel(applicati
     }
   }
 
+  fun openDeviceMedia(
+    mediaUri: String,
+    title: String,
+    isAudio: Boolean,
+    mimeType: String,
+  ) {
+    _uiState.update {
+      it.copy(
+        activePreviewMediaUri = mediaUri,
+        activePreviewTitle = title.ifBlank { if (isAudio) "Device Audio" else "Device Video" },
+        activePreviewIsAudio = isAudio,
+        activePreviewCoverUrl = null,
+        activePreviewFormatLabel = if (isAudio) "Device Audio" else "Device Video",
+        activePreviewMimeType = mimeType,
+      )
+    }
+  }
+
   fun closeVaultPlayer() {
     _uiState.update {
       it.copy(
@@ -545,8 +489,8 @@ class DownloaderViewModel(application: Application) : AndroidViewModel(applicati
     viewModelScope.launch { repository.clearBrowsingHistory() }
   }
 
-  fun setDarkTheme(isDark: Boolean) {
-    viewModelScope.launch { settingsRepo.setDarkTheme(isDark) }
+  fun setThemeStyle(style: AppThemeStyle) {
+    viewModelScope.launch { settingsRepo.setThemeStyle(style) }
   }
 
   fun setDownloadLocation(location: DownloadLocation) {

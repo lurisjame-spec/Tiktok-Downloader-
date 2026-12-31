@@ -78,12 +78,7 @@ import com.example.ui.components.GlassCard
 import com.example.ui.components.Media3PreviewPlayer
 import com.example.ui.components.PrismPrimaryButton
 import com.example.ui.components.RingVisualState
-import com.example.ui.theme.BrandGradientBrush
 import com.example.ui.theme.ErrorCrimson
-import com.example.ui.theme.SnapOrange
-import com.example.ui.theme.SnapPurple
-import com.example.ui.theme.SnapRed
-import com.example.ui.theme.SuccessEmerald
 import com.example.ui.theme.YodaTheme
 import com.example.ui.viewmodel.AnalysisUiState
 import com.example.ui.viewmodel.DownloaderUiState
@@ -135,7 +130,7 @@ fun DownloadSheetDialog(
           horizontalArrangement = Arrangement.SpaceBetween,
         ) {
           Text(
-            text = "Download Media",
+            text = "Download TikTok",
             style = MaterialTheme.typography.titleLarge,
             color = tokens.textPrimary,
             fontWeight = FontWeight.Bold,
@@ -164,13 +159,13 @@ fun DownloadSheetDialog(
                 verticalAlignment = Alignment.CenterVertically,
               ) {
                 CircularProgressIndicator(
-                  color = SnapOrange,
+                  color = tokens.accentPrimary,
                   strokeWidth = 3.dp,
                   modifier = Modifier.size(28.dp),
                 )
                 Spacer(modifier = Modifier.width(14.dp))
                 Text(
-                  text = "Analyzing resolutions & sizes…",
+                  text = "Fetching TikTok HD & audio…",
                   style = MaterialTheme.typography.titleMedium,
                   color = tokens.textPrimary,
                 )
@@ -310,6 +305,7 @@ private fun ReadyMediaSelection(
           mediaUrl = streamUrl,
           userAgent = metadata.userAgentFor(streamUrl),
           httpHeaders = metadata.streamHeaders,
+          onCancel = { onTogglePreviewPlayer(false) },
           modifier = Modifier.fillMaxSize(),
         )
       } else {
@@ -333,7 +329,7 @@ private fun ReadyMediaSelection(
             modifier =
               Modifier.size(56.dp)
                 .clip(CircleShape)
-                .background(BrandGradientBrush)
+                .background(tokens.brandGradientBrush)
                 .clickable { onTogglePreviewPlayer(true) }
                 .testTag("sheet_play_preview"),
             contentAlignment = Alignment.Center,
@@ -347,8 +343,8 @@ private fun ReadyMediaSelection(
           }
         }
         GlassBadge(
-          text = metadata.platform.displayName,
-          accentColor = SnapRed,
+          text = "TikTok",
+          accentColor = tokens.accentPrimary,
           modifier = Modifier.align(Alignment.TopStart).padding(10.dp),
         )
         if (metadata.durationSeconds > 0) {
@@ -404,7 +400,7 @@ private fun ReadyMediaSelection(
           colors =
             SwitchDefaults.colors(
               checkedThumbColor = Color.White,
-              checkedTrackColor = SnapOrange,
+              checkedTrackColor = tokens.accentPrimary,
             ),
         )
       }
@@ -415,7 +411,7 @@ private fun ReadyMediaSelection(
       GlassActionChip(
         text = "Video (MP4)",
         selected = !audioTabSelected,
-        accentColor = SnapRed,
+        accentColor = tokens.accentPrimary,
         onClick = {
           audioTabSelected = false
           videoOptions.firstOrNull()?.let { onSelectFormat(it.format) }
@@ -425,7 +421,7 @@ private fun ReadyMediaSelection(
           Icon(
             imageVector = Icons.Rounded.Videocam,
             contentDescription = null,
-            tint = if (!audioTabSelected) SnapRed else tokens.textSecondary,
+            tint = if (!audioTabSelected) tokens.accentPrimary else tokens.textSecondary,
             modifier = Modifier.size(18.dp),
           )
         },
@@ -433,7 +429,7 @@ private fun ReadyMediaSelection(
       GlassActionChip(
         text = "Audio (MP3/M4A)",
         selected = audioTabSelected,
-        accentColor = SnapPurple,
+        accentColor = tokens.accentSecondary,
         onClick = {
           audioTabSelected = true
           audioOptions.firstOrNull()?.let { onSelectFormat(it.format) }
@@ -443,7 +439,7 @@ private fun ReadyMediaSelection(
           Icon(
             imageVector = Icons.Rounded.MusicNote,
             contentDescription = null,
-            tint = if (audioTabSelected) SnapPurple else tokens.textSecondary,
+            tint = if (audioTabSelected) tokens.accentSecondary else tokens.textSecondary,
             modifier = Modifier.size(18.dp),
           )
         },
@@ -548,13 +544,13 @@ private fun ReadyMediaSelection(
       GlassActionChip(
         text = "Queue",
         onClick = onAddToQueue,
-        accentColor = SnapPurple,
+        accentColor = tokens.accentSecondary,
         modifier = Modifier.testTag("sheet_queue_button"),
         leadingIcon = {
           Icon(
             imageVector = Icons.AutoMirrored.Rounded.PlaylistAdd,
             contentDescription = "Add to download queue",
-            tint = SnapPurple,
+            tint = tokens.accentSecondary,
             modifier = Modifier.size(18.dp),
           )
         },
@@ -574,7 +570,7 @@ private fun ResolutionOptionPill(
   val shape = RoundedCornerShape(14.dp)
   val bg =
     when {
-      selected -> BrandGradientBrush
+      selected -> tokens.brandGradientBrush
       available -> Brush.linearGradient(listOf(tokens.glassElevated, tokens.glassTop))
       else -> Brush.linearGradient(listOf(tokens.glassBottom, tokens.glassBottom))
     }

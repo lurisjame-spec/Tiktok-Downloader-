@@ -14,6 +14,18 @@ import kotlinx.coroutines.flow.map
 
 private val Context.appSettingsDataStore by preferencesDataStore(name = "yodasave_preferences")
 
+enum class AppThemeStyle(
+  val label: String,
+  val subtitle: String,
+  val isDark: Boolean,
+) {
+  CYBERPUNK_NEON("Cyberpunk Neon", "Electric cyan & magenta", true),
+  AERO_SAPPHIRE("Aero Sapphire", "Classic midnight blue glass", true),
+  EMERALD_MATRIX("Emerald Matrix", "Deep jade & mint crystal", true),
+  SUNSET_AMBER("Sunset Amber", "Warm solar orange & gold", true),
+  ARCTIC_FROST("Arctic Frost", "Crisp glacial sky light", false),
+}
+
 enum class DownloadLocation(val label: String, val folderSummary: String) {
   MOVIES_MUSIC("Gallery & Music", "Movies/YodaSave · Music/YodaSave"),
   DOWNLOADS("Downloads Folder", "Downloads/YodaSave"),
@@ -30,6 +42,7 @@ enum class DefaultResolution(val label: String, val shortTag: String) {
 }
 
 data class UserAppSettings(
+  val themeStyle: AppThemeStyle = AppThemeStyle.CYBERPUNK_NEON,
   val isDarkTheme: Boolean = true,
   val downloadLocation: DownloadLocation = DownloadLocation.MOVIES_MUSIC,
   val defaultResolution: DefaultResolution = DefaultResolution.BEST,
@@ -45,6 +58,7 @@ class AppSettingsRepository(context: Context) {
   private val dataStore = context.applicationContext.appSettingsDataStore
 
   companion object {
+    private val KEY_THEME_STYLE = stringPreferencesKey("app_theme_style")
     private val KEY_DARK_THEME = booleanPreferencesKey("is_dark_theme")
     private val KEY_DOWNLOAD_LOCATION = stringPreferencesKey("download_location")
     private val KEY_DEFAULT_RESOLUTION = stringPreferencesKey("default_resolution")
@@ -62,26 +76,43 @@ class AppSettingsRepository(context: Context) {
         if (e is IOException) emit(emptyPreferences()) else throw e
       }
       .map { prefs ->
-      val locName = prefs[KEY_DOWNLOAD_LOCATION] ?: DownloadLocation.MOVIES_MUSIC.name
-      val resName = prefs[KEY_DEFAULT_RESOLUTION] ?: DefaultResolution.BEST.name
-      UserAppSettings(
-        isDarkTheme = prefs[KEY_DARK_THEME] ?: true,
-        downloadLocation =
-          DownloadLocation.entries.firstOrNull { it.name == locName }
-            ?: DownloadLocation.MOVIES_MUSIC,
-        defaultResolution =
-          DefaultResolution.entries.firstOrNull { it.name == resName } ?: DefaultResolution.BEST,
-        wifiOnly = prefs[KEY_WIFI_ONLY] ?: false,
-        notificationsEnabled = prefs[KEY_NOTIFICATIONS] ?: true,
-        autoOptimizeNetwork = prefs[KEY_AUTO_OPTIMIZE] ?: true,
-        manualConcurrency = (prefs[KEY_MANUAL_CONCURRENCY] ?: 3).coerceIn(1, 6),
-        speedBoostThreads = (prefs[KEY_SPEED_THREADS] ?: 4).coerceIn(1, 4),
-        autoRetryFailed = prefs[KEY_AUTO_RETRY] ?: true,
-      )
+        val locName = prefs[KEY_DOWNLOAD_LOCATION] ?: DownloadLocation.MOVIES_MUSIC.name
+        val resName = prefs[KEY_DEFAULT_RESOLUTION] ?: DefaultResolution.BEST.name
+        val savedThemeName = prefs[KEY_THEME_STYLE]
+        val legacyDark = prefs[KEY_DARK_THEME]
+        val resolvedTheme =
+          AppThemeStyle.entries.firstOrNull { it.name == savedThemeName }
+            ?: when (legacyDark) {
+              false -> AppThemeStyle.ARCTIC_FROST
+              true -> AppThemeStyle.CYBERPUNK_NEON
+              null -> AppThemeStyle.CYBERPUNK_NEON
+            }
+        UserAppSettings(
+          themeStyle = resolvedTheme,
+          isDarkTheme = resolvedTheme.isDark,
+          downloadLocation =
+            DownloadLocation.entries.firstOrNull { it.name == locName }
+              ?: DownloadLocation.MOVIES_MUSIC,
+          defaultResolution =
+            DefaultResolution.entries.firstOrNull { it.name == resName } ?: DefaultResolution.BEST,
+          wifiOnly = prefs[KEY_WIFI_ONLY] ?: false,
+          notificationsEnabled = prefs[KEY_NOTIFICATIONS] ?: true,
+          autoOptimizeNetwork = prefs[KEY_AUTO_OPTIMIZE] ?: true,
+          manualConcurrency = (prefs[KEY_MANUAL_CONCURRENCY] ?: 3).coerceIn(1, 6),
+          speedBoostThreads = (prefs[KEY_SPEED_THREADS] ?: 4).coerceIn(1, 4),
+          autoRetryFailed = prefs[KEY_AUTO_RETRY] ?: true,
+        )
+      }
+
+  suspend fun setThemeStyle(style: AppThemeStyle) {
+    dataStore.edit {
+      it[KEY_THEME_STYLE] = style.name
+      it[KEY_DARK_THEME] = style.isDark
     }
+  }
 
   suspend fun setDarkTheme(isDark: Boolean) {
-    dataStore.edit { it[KEY_DARK_THEME] = isDark }
+    setThemeStyle(if (isDark) AppThemeStyle.CYBERPUNK_NEON else AppThemeStyle.ARCTIC_FROST)
   }
 
   suspend fun setDownloadLocation(location: DownloadLocation) {

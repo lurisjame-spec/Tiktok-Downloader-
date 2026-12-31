@@ -73,12 +73,8 @@ import com.example.ui.components.GlassActionChip
 import com.example.ui.components.GlassBadge
 import com.example.ui.components.GlassCard
 import com.example.ui.components.PrismPrimaryButton
-import com.example.ui.theme.AeroAqua
-import com.example.ui.theme.AeroIce
-import com.example.ui.theme.AeroSapphire
-import com.example.ui.theme.BrandGradientBrush
+import androidx.compose.material.icons.rounded.VideoLibrary
 import com.example.ui.theme.ErrorCrimson
-import com.example.ui.theme.ObsidianSurface
 import com.example.ui.theme.SuccessEmerald
 import com.example.ui.theme.WarningAmber
 import com.example.ui.theme.YodaTheme
@@ -107,6 +103,7 @@ fun DownloadsManagerScreen(
   onPlayHistoryItem: (DownloadRecordEntity) -> Unit,
   onDeleteHistoryItem: (DownloadRecordEntity, Boolean) -> Unit,
   onClearHistory: () -> Unit,
+  onOpenDeviceMediaPicker: () -> Unit,
   onShowMessage: (String) -> Unit,
   modifier: Modifier = Modifier,
 ) {
@@ -139,7 +136,7 @@ fun DownloadsManagerScreen(
             DownloadSummaryStat(
               label = "Active",
               value = activeTasks.size.toString(),
-              accent = AeroAqua,
+              accent = tokens.accentPrimary,
               modifier = Modifier.weight(1f),
             )
             DownloadSummaryStat(
@@ -151,10 +148,24 @@ fun DownloadsManagerScreen(
             DownloadSummaryStat(
               label = "Speed",
               value = Formatters.formatSpeed(metrics.combinedSpeedBytesPerSec),
-              accent = AeroSapphire,
+              accent = tokens.accentSecondary,
               modifier = Modifier.weight(1.3f),
             )
           }
+          Spacer(modifier = Modifier.height(2.dp))
+          PrismPrimaryButton(
+            text = stringResource(R.string.btn_open_device_media),
+            onClick = onOpenDeviceMediaPicker,
+            modifier = Modifier.fillMaxWidth().testTag("downloads_open_device_media"),
+            leadingIcon = {
+              Icon(
+                imageVector = Icons.Rounded.VideoLibrary,
+                contentDescription = null,
+                tint = Color.White,
+                modifier = Modifier.size(18.dp),
+              )
+            },
+          )
         }
       }
 
@@ -193,7 +204,7 @@ fun DownloadsManagerScreen(
                   Text(
                     text = "${(metrics.overallProgress * 100).toInt()}%",
                     style = MaterialTheme.typography.labelLarge,
-                    color = AeroAqua,
+                    color = tokens.accentPrimary,
                     fontWeight = FontWeight.Bold,
                   )
                 }
@@ -203,7 +214,7 @@ fun DownloadsManagerScreen(
                 LinearProgressIndicator(
                   progress = { metrics.overallProgress },
                   modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(999.dp)),
-                  color = AeroAqua,
+                  color = tokens.accentPrimary,
                   trackColor = tokens.trackColor,
                 )
 
@@ -247,12 +258,12 @@ fun DownloadsManagerScreen(
                     GlassActionChip(
                       text = "Retry (${metrics.failedCount})",
                       onClick = onRetryAllFailed,
-                      accentColor = AeroSapphire,
+                      accentColor = tokens.accentSecondary,
                       leadingIcon = {
                         Icon(
                           imageVector = Icons.Rounded.Refresh,
                           contentDescription = null,
-                          tint = AeroSapphire,
+                          tint = tokens.accentSecondary,
                           modifier = Modifier.size(18.dp),
                         )
                       },
@@ -312,7 +323,7 @@ fun DownloadsManagerScreen(
             Text(
               text = "Tap any item to open in built-in player",
               style = MaterialTheme.typography.labelSmall,
-              color = if (tokens.isDark) AeroIce else AeroSapphire,
+              color = if (tokens.isDark) tokens.accentPrimary else tokens.accentSecondary,
             )
           }
           if (historyItems.isNotEmpty()) {
@@ -339,7 +350,7 @@ fun DownloadsManagerScreen(
             GlassActionChip(
               text = filter.label,
               selected = historyFilter == filter,
-              accentColor = AeroSapphire,
+              accentColor = tokens.accentPrimary,
               onClick = { onSelectHistoryFilter(filter) },
               modifier = Modifier.testTag("history_filter_${filter.name}"),
             )
@@ -372,7 +383,7 @@ fun DownloadsManagerScreen(
                 fontWeight = FontWeight.Bold,
               )
               Text(
-                text = "Paste a video link on Home or use the Browser tab to start downloading.",
+                text = "Paste a TikTok link on Home or open the TikTok Browser tab to start saving.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = tokens.textSecondary,
               )
@@ -401,7 +412,7 @@ fun DownloadsManagerScreen(
   if (showClearHistoryConfirm) {
     AlertDialog(
       onDismissRequest = { showClearHistoryConfirm = false },
-      containerColor = if (tokens.isDark) ObsidianSurface else Color.White,
+      containerColor = tokens.dialogSurface,
       title = { Text("Clear Download List?", color = tokens.textPrimary) },
       text = {
         Text(
@@ -421,7 +432,7 @@ fun DownloadsManagerScreen(
       },
       dismissButton = {
         TextButton(onClick = { showClearHistoryConfirm = false }) {
-          Text("Cancel", color = AeroAqua)
+          Text("Cancel", color = tokens.accentPrimary)
         }
       },
     )
@@ -477,8 +488,8 @@ private fun ActiveDownloadTaskCard(
       QueueTaskStatus.PAUSED -> WarningAmber
       QueueTaskStatus.DOWNLOADING,
       QueueTaskStatus.SAVING,
-      QueueTaskStatus.RESOLVING -> AeroAqua
-      else -> AeroSapphire
+      QueueTaskStatus.RESOLVING -> tokens.accentPrimary
+      else -> tokens.accentSecondary
     }
   val pct = (task.progress * 100).toInt().coerceIn(0, 100)
 
@@ -546,7 +557,7 @@ private fun ActiveDownloadTaskCard(
               Icon(
                 imageVector = Icons.Rounded.PlayArrow,
                 contentDescription = "Resume download",
-                tint = AeroAqua,
+                tint = tokens.accentPrimary,
               )
             }
           }
@@ -555,7 +566,7 @@ private fun ActiveDownloadTaskCard(
               Icon(
                 imageVector = Icons.Rounded.Refresh,
                 contentDescription = "Retry download",
-                tint = AeroAqua,
+                tint = tokens.accentPrimary,
               )
             }
           }
@@ -614,7 +625,7 @@ private fun CompletedDownloadCard(
             modifier =
               Modifier.size(34.dp)
                 .clip(CircleShape)
-                .background(BrandGradientBrush)
+                .background(tokens.brandGradientBrush)
                 .border(1.dp, Color.White.copy(alpha = 0.72f), CircleShape),
             contentAlignment = Alignment.Center,
           ) {
@@ -648,7 +659,7 @@ private fun CompletedDownloadCard(
           ) {
             GlassBadge(
               text = format.shortTag,
-              accentColor = if (format.isAudio) AeroSapphire else AeroAqua,
+              accentColor = if (format.isAudio) tokens.accentSecondary else tokens.accentPrimary,
             )
             Text(
               text = Formatters.formatBytes(record.fileSizeBytes),
@@ -695,7 +706,7 @@ private fun CompletedDownloadCard(
           Icon(
             imageVector = Icons.Rounded.Share,
             contentDescription = stringResource(R.string.btn_share),
-            tint = AeroAqua,
+            tint = tokens.accentPrimary,
           )
         }
         IconButton(onClick = onOpenExternal) {

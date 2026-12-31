@@ -1,6 +1,7 @@
 package com.example.ui.theme
 
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.darkColorScheme
@@ -12,11 +13,17 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import com.example.data.settings.AppThemeStyle
 
 data class YodaGlassTokens(
   val isDark: Boolean,
   val bgTop: Color,
   val bgBottom: Color,
+  val backdropTop: Color,
+  val backdropMid: Color,
+  val backdropBottom: Color,
+  val backdropOrbA: Color,
+  val backdropOrbB: Color,
   val glassTop: Color,
   val glassBottom: Color,
   val glassElevated: Color,
@@ -33,13 +40,66 @@ data class YodaGlassTokens(
   val textSecondary: Color,
   val textMuted: Color,
   val trackColor: Color,
-)
+  val accentPrimary: Color,
+  val accentSecondary: Color,
+  val accentTertiary: Color,
+  val brandTop: Color,
+  val brandMid: Color,
+  val brandBottom: Color,
+  val dialogSurface: Color,
+) {
+  val brandGradientBrush: Brush
+    get() = Brush.verticalGradient(listOf(brandTop, brandMid, brandBottom))
 
-private val DarkGlassTokens =
+  val accentHorizontalBrush: Brush
+    get() = Brush.horizontalGradient(listOf(brandBottom, accentPrimary, accentSecondary))
+}
+
+val CyberpunkGlassTokens =
+  YodaGlassTokens(
+    isDark = true,
+    bgTop = CyberBgMid,
+    bgBottom = CyberBgBottom,
+    backdropTop = CyberBgTop,
+    backdropMid = CyberBgMid,
+    backdropBottom = CyberBgBottom,
+    backdropOrbA = CyberCyan,
+    backdropOrbB = CyberMagenta,
+    glassTop = Color(0x36FFFFFF),
+    glassBottom = Color(0x28170C38),
+    glassElevated = Color(0x44E2D9FF),
+    sheenTop = Color(0x2EFFFFFF),
+    sheenMid = Color(0x0CFFFFFF),
+    modalTop = Color(0xFA140A34),
+    modalBottom = Color(0xFC08031A),
+    borderHighlight = Color(0xAA00F0FF),
+    borderOuter = Color(0x7002010A),
+    borderSubtle = Color(0x48FF1E8E),
+    dockBackgroundTop = Color(0xE01C0E45),
+    dockBackgroundBottom = Color(0xF20A041E),
+    textPrimary = Color(0xFFF6F8FF),
+    textSecondary = Color(0xFFD0C9EE),
+    textMuted = Color(0xFF948BB8),
+    trackColor = Color(0x33FFFFFF),
+    accentPrimary = CyberCyan,
+    accentSecondary = CyberMagenta,
+    accentTertiary = CyberViolet,
+    brandTop = Color(0xFF00D8F5),
+    brandMid = Color(0xFF8B3DFF),
+    brandBottom = CyberMagenta,
+    dialogSurface = CyberSurface,
+  )
+
+val AeroSapphireGlassTokens =
   YodaGlassTokens(
     isDark = true,
     bgTop = DarkNavyBg,
     bgBottom = ObsidianBg,
+    backdropTop = Color(0xFF0A1D38),
+    backdropMid = Color(0xFF0D2545),
+    backdropBottom = Color(0xFF050F1E),
+    backdropOrbA = AeroAqua,
+    backdropOrbB = AeroSapphire,
     glassTop = GlassFillTop,
     glassBottom = GlassFillBottom,
     glassElevated = GlassFillElevated,
@@ -56,13 +116,95 @@ private val DarkGlassTokens =
     textSecondary = TextSecondary,
     textMuted = TextMuted,
     trackColor = Color(0x2EFFFFFF),
+    accentPrimary = AeroAqua,
+    accentSecondary = AeroSapphire,
+    accentTertiary = AeroIce,
+    brandTop = AeroAqua,
+    brandMid = AeroSapphire,
+    brandBottom = AeroDeepBlue,
+    dialogSurface = ObsidianSurface,
   )
 
-private val LightGlassTokens =
+val EmeraldMatrixGlassTokens =
+  YodaGlassTokens(
+    isDark = true,
+    bgTop = EmeraldBgMid,
+    bgBottom = EmeraldBgBottom,
+    backdropTop = EmeraldBgTop,
+    backdropMid = EmeraldBgMid,
+    backdropBottom = EmeraldBgBottom,
+    backdropOrbA = EmeraldMint,
+    backdropOrbB = EmeraldCore,
+    glassTop = Color(0x34D1FAE5),
+    glassBottom = Color(0x26052E22),
+    glassElevated = Color(0x42ECFDF5),
+    sheenTop = Color(0x2AFFFFFF),
+    sheenMid = Color(0x0BFFFFFF),
+    modalTop = Color(0xFA072B22),
+    modalBottom = Color(0xFC03140F),
+    borderHighlight = Color(0x996EE7B7),
+    borderOuter = Color(0x66010A07),
+    borderSubtle = Color(0x442AF598),
+    dockBackgroundTop = Color(0xE00C3A2E),
+    dockBackgroundBottom = Color(0xF0031912),
+    textPrimary = Color(0xFFF0FDF8),
+    textSecondary = Color(0xFFB4DFCF),
+    textMuted = Color(0xFF74A894),
+    trackColor = Color(0x2EFFFFFF),
+    accentPrimary = EmeraldMint,
+    accentSecondary = EmeraldCore,
+    accentTertiary = EmeraldJade,
+    brandTop = EmeraldMint,
+    brandMid = EmeraldCore,
+    brandBottom = EmeraldDeep,
+    dialogSurface = EmeraldSurface,
+  )
+
+val SunsetAmberGlassTokens =
+  YodaGlassTokens(
+    isDark = true,
+    bgTop = SunsetBgMid,
+    bgBottom = SunsetBgBottom,
+    backdropTop = SunsetBgTop,
+    backdropMid = SunsetBgMid,
+    backdropBottom = SunsetBgBottom,
+    backdropOrbA = SunsetGold,
+    backdropOrbB = SunsetCoral,
+    glassTop = Color(0x34FFE4D6),
+    glassBottom = Color(0x262E110C),
+    glassElevated = Color(0x44FFF1E6),
+    sheenTop = Color(0x2CFFFFFF),
+    sheenMid = Color(0x0CFFFFFF),
+    modalTop = Color(0xFA2B110C),
+    modalBottom = Color(0xFC140705),
+    borderHighlight = Color(0x99FFB703),
+    borderOuter = Color(0x660A0302),
+    borderSubtle = Color(0x44FB7185),
+    dockBackgroundTop = Color(0xE03C1710),
+    dockBackgroundBottom = Color(0xF21A0906),
+    textPrimary = Color(0xFFFFF8F3),
+    textSecondary = Color(0xFFEAC8BC),
+    textMuted = Color(0xFFB38B7D),
+    trackColor = Color(0x2EFFFFFF),
+    accentPrimary = SunsetGold,
+    accentSecondary = SunsetOrange,
+    accentTertiary = SunsetCoral,
+    brandTop = SunsetGold,
+    brandMid = SunsetOrange,
+    brandBottom = SunsetDeep,
+    dialogSurface = SunsetSurface,
+  )
+
+val ArcticFrostGlassTokens =
   YodaGlassTokens(
     isDark = false,
     bgTop = LightBg,
     bgBottom = LightBgBottom,
+    backdropTop = Color(0xFFEAF5FF),
+    backdropMid = Color(0xFFD0E7FB),
+    backdropBottom = Color(0xFFBCE0FA),
+    backdropOrbA = Color(0xFF38BDF8),
+    backdropOrbB = AeroSapphire,
     glassTop = LightGlassFillTop,
     glassBottom = LightGlassFillBottom,
     glassElevated = LightGlassFillElevated,
@@ -79,61 +221,88 @@ private val LightGlassTokens =
     textSecondary = LightTextSecondary,
     textMuted = LightTextMuted,
     trackColor = Color(0x240E4B87),
+    accentPrimary = AeroSapphire,
+    accentSecondary = Color(0xFF0EA5E9),
+    accentTertiary = AeroDeepBlue,
+    brandTop = Color(0xFF28B8F6),
+    brandMid = AeroSapphire,
+    brandBottom = AeroDeepBlue,
+    dialogSurface = Color.White,
   )
 
-val LocalGlassTokens = staticCompositionLocalOf { DarkGlassTokens }
+fun glassTokensFor(style: AppThemeStyle): YodaGlassTokens =
+  when (style) {
+    AppThemeStyle.CYBERPUNK_NEON -> CyberpunkGlassTokens
+    AppThemeStyle.AERO_SAPPHIRE -> AeroSapphireGlassTokens
+    AppThemeStyle.EMERALD_MATRIX -> EmeraldMatrixGlassTokens
+    AppThemeStyle.SUNSET_AMBER -> SunsetAmberGlassTokens
+    AppThemeStyle.ARCTIC_FROST -> ArcticFrostGlassTokens
+  }
+
+fun previewSwatchColors(style: AppThemeStyle): List<Color> =
+  when (style) {
+    AppThemeStyle.CYBERPUNK_NEON -> listOf(CyberBgMid, CyberCyan, CyberMagenta)
+    AppThemeStyle.AERO_SAPPHIRE -> listOf(DarkNavyBg, AeroSapphire, AeroAqua)
+    AppThemeStyle.EMERALD_MATRIX -> listOf(EmeraldBgMid, EmeraldCore, EmeraldMint)
+    AppThemeStyle.SUNSET_AMBER -> listOf(SunsetBgMid, SunsetOrange, SunsetGold)
+    AppThemeStyle.ARCTIC_FROST -> listOf(Color(0xFFEAF5FF), Color(0xFF38BDF8), AeroSapphire)
+  }
+
+val LocalGlassTokens = staticCompositionLocalOf { CyberpunkGlassTokens }
 
 val BrandGradientBrush: Brush
-  get() = Brush.verticalGradient(listOf(AeroAqua, AeroSapphire, AeroDeepBlue))
+  get() = Brush.verticalGradient(listOf(Color(0xFF00D8F5), Color(0xFF8B3DFF), CyberMagenta))
 
 val BrandAccentHorizontalBrush: Brush
-  get() = Brush.horizontalGradient(listOf(AeroSapphire, AeroAqua, AeroIce))
+  get() = Brush.horizontalGradient(listOf(CyberMagenta, CyberViolet, CyberCyan))
 
-private val YodaSaveDarkColorScheme =
-  darkColorScheme(
-    primary = AeroAqua,
-    onPrimary = Color.White,
-    primaryContainer = Color(0x3828B8F6),
-    onPrimaryContainer = Color.White,
-    secondary = AeroSapphire,
-    onSecondary = Color.White,
-    secondaryContainer = Color(0x380E74E0),
-    onSecondaryContainer = Color.White,
-    tertiary = AeroIce,
-    onTertiary = Color(0xFF061529),
-    background = ObsidianBg,
-    onBackground = TextPrimary,
-    surface = ObsidianSurface,
-    onSurface = TextPrimary,
-    surfaceVariant = ObsidianSurfaceHigh,
-    onSurfaceVariant = TextSecondary,
-    outline = GlassBorderSubtle,
-    error = ErrorCrimson,
-    onError = Color.White,
-  )
-
-private val YodaSaveLightColorScheme =
-  lightColorScheme(
-    primary = AeroSapphire,
-    onPrimary = Color.White,
-    primaryContainer = Color(0x280E74E0),
-    onPrimaryContainer = AeroDeepBlue,
-    secondary = AeroAqua,
-    onSecondary = Color.White,
-    secondaryContainer = Color(0x2828B8F6),
-    onSecondaryContainer = AeroDeepBlue,
-    tertiary = AeroDeepBlue,
-    onTertiary = Color.White,
-    background = LightBg,
-    onBackground = LightTextPrimary,
-    surface = LightSurface,
-    onSurface = LightTextPrimary,
-    surfaceVariant = LightSurfaceHigh,
-    onSurfaceVariant = LightTextSecondary,
-    outline = LightGlassBorderSubtle,
-    error = ErrorCrimson,
-    onError = Color.White,
-  )
+private fun colorSchemeFor(style: AppThemeStyle, tokens: YodaGlassTokens): ColorScheme {
+  return if (style.isDark) {
+    darkColorScheme(
+      primary = tokens.accentPrimary,
+      onPrimary = Color.White,
+      primaryContainer = tokens.accentPrimary.copy(alpha = 0.24f),
+      onPrimaryContainer = Color.White,
+      secondary = tokens.accentSecondary,
+      onSecondary = Color.White,
+      secondaryContainer = tokens.accentSecondary.copy(alpha = 0.24f),
+      onSecondaryContainer = Color.White,
+      tertiary = tokens.accentTertiary,
+      onTertiary = Color.White,
+      background = tokens.backdropBottom,
+      onBackground = tokens.textPrimary,
+      surface = tokens.dialogSurface,
+      onSurface = tokens.textPrimary,
+      surfaceVariant = tokens.bgTop,
+      onSurfaceVariant = tokens.textSecondary,
+      outline = tokens.borderSubtle,
+      error = ErrorCrimson,
+      onError = Color.White,
+    )
+  } else {
+    lightColorScheme(
+      primary = tokens.accentPrimary,
+      onPrimary = Color.White,
+      primaryContainer = tokens.accentPrimary.copy(alpha = 0.16f),
+      onPrimaryContainer = AeroDeepBlue,
+      secondary = tokens.accentSecondary,
+      onSecondary = Color.White,
+      secondaryContainer = tokens.accentSecondary.copy(alpha = 0.16f),
+      onSecondaryContainer = AeroDeepBlue,
+      tertiary = tokens.accentTertiary,
+      onTertiary = Color.White,
+      background = tokens.backdropTop,
+      onBackground = tokens.textPrimary,
+      surface = tokens.dialogSurface,
+      onSurface = tokens.textPrimary,
+      surfaceVariant = LightSurfaceHigh,
+      onSurfaceVariant = tokens.textSecondary,
+      outline = tokens.borderSubtle,
+      error = ErrorCrimson,
+      onError = Color.White,
+    )
+  }
+}
 
 private val YodaSaveShapes =
   Shapes(
@@ -149,11 +318,11 @@ object YodaTheme {
 
 @Composable
 fun YodaSaveTheme(
-  isDarkTheme: Boolean = true,
+  themeStyle: AppThemeStyle = AppThemeStyle.CYBERPUNK_NEON,
   content: @Composable () -> Unit,
 ) {
-  val tokens = if (isDarkTheme) DarkGlassTokens else LightGlassTokens
-  val colorScheme = if (isDarkTheme) YodaSaveDarkColorScheme else YodaSaveLightColorScheme
+  val tokens = glassTokensFor(themeStyle)
+  val colorScheme = colorSchemeFor(themeStyle, tokens)
 
   CompositionLocalProvider(LocalGlassTokens provides tokens) {
     MaterialTheme(

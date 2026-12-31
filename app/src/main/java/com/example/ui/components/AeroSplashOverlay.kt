@@ -123,8 +123,7 @@ fun AeroSplashOverlay(
         Modifier.fillMaxSize()
           .background(
             Brush.verticalGradient(
-              if (tokens.isDark) listOf(Color(0xFF0A1D38), Color(0xFF0D284B), Color(0xFF050F1E))
-              else listOf(Color(0xFFEAF5FF), Color(0xFFCCE5FA), Color(0xFFB3DAFA))
+              listOf(tokens.backdropTop, tokens.backdropMid, tokens.backdropBottom)
             )
           )
           .clickable(
@@ -145,7 +144,7 @@ fun AeroSplashOverlay(
             drawCircle(
               brush =
                 Brush.radialGradient(
-                  listOf(AeroAqua.copy(alpha = if (tokens.isDark) 0.42f else 0.5f), Color.Transparent)
+                  listOf(tokens.accentPrimary.copy(alpha = if (tokens.isDark) 0.42f else 0.5f), Color.Transparent)
                 ),
               radius = size.minDimension * 0.56f,
             )
@@ -153,7 +152,16 @@ fun AeroSplashOverlay(
               val stroke = 4.dp.toPx()
               val inset = 10.dp.toPx()
               drawArc(
-                brush = Brush.sweepGradient(listOf(Color.Transparent, AeroAqua, Color.White, AeroSapphire, Color.Transparent)),
+                brush =
+                  Brush.sweepGradient(
+                    listOf(
+                      Color.Transparent,
+                      tokens.accentPrimary,
+                      Color.White,
+                      tokens.accentSecondary,
+                      Color.Transparent,
+                    )
+                  ),
                 startAngle = 0f,
                 sweepAngle = 290f,
                 useCenter = false,
@@ -176,7 +184,11 @@ fun AeroSplashOverlay(
                   width = 1.6.dp,
                   brush =
                     Brush.verticalGradient(
-                      listOf(Color.White.copy(alpha = 0.92f), AeroAqua.copy(alpha = 0.7f), AeroSapphire)
+                      listOf(
+                        Color.White.copy(alpha = 0.92f),
+                        tokens.accentPrimary.copy(alpha = 0.78f),
+                        tokens.accentSecondary,
+                      )
                     ),
                   shape = shape,
                 )
@@ -186,7 +198,7 @@ fun AeroSplashOverlay(
                   drawRect(
                     brush =
                       Brush.linearGradient(
-                        colors = listOf(Color.Transparent, Color.White.copy(alpha = 0.52f), Color.Transparent),
+                        colors = listOf(Color.Transparent, Color.White.copy(alpha = 0.48f), Color.Transparent),
                         start = Offset(sweepX - 48f, 0f),
                         end = Offset(sweepX + 48f, size.height),
                       )
@@ -194,7 +206,7 @@ fun AeroSplashOverlay(
                 }
           ) {
             Image(
-              painter = painterResource(id = R.drawable.ic_yodasave_foreground_1796450972331),
+              painter = painterResource(id = R.drawable.ic_yodasave_cyberpunk_1798686272926),
               contentDescription = "YodaSave logo",
               contentScale = ContentScale.Crop,
               modifier = Modifier.fillMaxSize(),
@@ -218,9 +230,9 @@ fun AeroSplashOverlay(
           )
           Spacer(modifier = Modifier.height(6.dp))
           Text(
-            text = "Classic Aero Glass · HD Media Saver",
+            text = "TikTok HD Saver · Built-in Media Player",
             style = MaterialTheme.typography.labelMedium,
-            color = if (tokens.isDark) AeroIce else AeroSapphire,
+            color = if (tokens.isDark) tokens.accentPrimary else tokens.accentSecondary,
             fontWeight = FontWeight.Medium,
           )
         }

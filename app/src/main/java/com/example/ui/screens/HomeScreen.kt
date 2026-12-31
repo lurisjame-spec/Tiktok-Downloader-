@@ -6,14 +6,12 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -23,25 +21,20 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.CameraAlt
+import androidx.compose.material.icons.rounded.AccountCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentPaste
 import androidx.compose.material.icons.rounded.Download
-import androidx.compose.material.icons.rounded.Language
+import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.MusicNote
-import androidx.compose.material.icons.rounded.Person
-import androidx.compose.material.icons.rounded.PlayCircleFilled
-import androidx.compose.material.icons.rounded.Public
-import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.ThumbUp
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.VideoLibrary
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -63,41 +56,32 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.example.R
-import com.example.data.model.MediaPlatform
-import com.example.data.model.TrendingVideoItem
-import com.example.ui.components.GlassActionChip
+import com.example.data.local.DownloadRecordEntity
+import com.example.data.model.DownloadFormat
 import com.example.ui.components.GlassBadge
 import com.example.ui.components.GlassCard
 import com.example.ui.components.PrismPrimaryButton
-import com.example.ui.theme.AeroAqua
-import com.example.ui.theme.AeroIce
-import com.example.ui.theme.AeroSapphire
-import com.example.ui.theme.BrandGradientBrush
 import com.example.ui.theme.YodaTheme
 import com.example.ui.viewmodel.DownloaderUiState
 import com.example.util.Formatters
 
-private data class PlatformShortcut(
-  val label: String,
-  val platform: MediaPlatform,
-  val icon: ImageVector,
-  val tint: Color,
-)
-
 @Composable
 fun HomeScreen(
   uiState: DownloaderUiState,
+  recentDownloads: List<DownloadRecordEntity>,
   onUrlChanged: (String) -> Unit,
   onClearSearch: () -> Unit,
-  onSubmitSearchOrLink: () -> Unit,
+  onSubmitTikTokLink: () -> Unit,
   onAnalyzeDirectUrl: (String) -> Unit,
   onOpenPlatformInBrowser: (String) -> Unit,
+  onOpenDeviceMediaPicker: () -> Unit,
+  onPlaySavedItem: (DownloadRecordEntity) -> Unit,
   onOpenSettings: () -> Unit,
-  onRetryTrending: () -> Unit,
   onShowMessage: (String) -> Unit,
   modifier: Modifier = Modifier,
 ) {
@@ -105,24 +89,13 @@ fun HomeScreen(
   val keyboard = LocalSoftwareKeyboardController.current
   val tokens = YodaTheme.glass
 
-  val shortcuts = listOf(
-    PlatformShortcut("YouTube", MediaPlatform.YOUTUBE, Icons.Rounded.PlayCircleFilled, Color(0xFFFF3B30)),
-    PlatformShortcut("TikTok", MediaPlatform.TIKTOK, Icons.Rounded.MusicNote, AeroAqua),
-    PlatformShortcut("Facebook", MediaPlatform.FACEBOOK, Icons.Rounded.ThumbUp, Color(0xFF1877F2)),
-    PlatformShortcut("Instagram", MediaPlatform.INSTAGRAM, Icons.Rounded.CameraAlt, Color(0xFFE1306C)),
-    PlatformShortcut("Web Video", MediaPlatform.CHROME_WEB, Icons.Rounded.Public, AeroSapphire),
-  )
-
-  val feedList =
-    if (uiState.searchQueryActive) uiState.searchResults else uiState.trendingVideos
-
   Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
     LazyColumn(
       modifier = Modifier.widthIn(max = 640.dp).fillMaxSize(),
       contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 104.dp),
       verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-      // Classic Aero Top Header with Logo & Settings Avatar
+      // Top Header with Cyberpunk Logo & Themes/Settings Button
       item {
         Row(
           modifier = Modifier.fillMaxWidth(),
@@ -134,13 +107,17 @@ fun HomeScreen(
             horizontalArrangement = Arrangement.spacedBy(12.dp),
           ) {
             Image(
-              painter = painterResource(id = R.drawable.ic_yodasave_foreground_1796450972331),
-              contentDescription = "YodaSave logo",
+              painter = painterResource(id = R.drawable.ic_yodasave_cyberpunk_1798686272926),
+              contentDescription = "YodaSave cyberpunk logo",
               contentScale = ContentScale.Crop,
               modifier =
-                Modifier.size(44.dp)
-                  .clip(RoundedCornerShape(12.dp))
-                  .border(1.2.dp, Color.White.copy(alpha = 0.72f), RoundedCornerShape(12.dp)),
+                Modifier.size(46.dp)
+                  .clip(RoundedCornerShape(14.dp))
+                  .border(
+                    1.2.dp,
+                    Brush.linearGradient(listOf(tokens.accentPrimary, tokens.accentSecondary)),
+                    RoundedCornerShape(14.dp),
+                  ),
             )
             Column {
               Text(
@@ -150,9 +127,9 @@ fun HomeScreen(
                 fontWeight = FontWeight.Bold,
               )
               Text(
-                text = "Classic Aero · HD Video & Audio",
+                text = "TikTok HD · No Watermark & Audio",
                 style = MaterialTheme.typography.labelSmall,
-                color = if (tokens.isDark) AeroIce else AeroSapphire,
+                color = if (tokens.isDark) tokens.accentPrimary else tokens.accentSecondary,
               )
             }
           }
@@ -164,23 +141,31 @@ fun HomeScreen(
                 .background(Brush.verticalGradient(listOf(tokens.glassElevated, tokens.glassBottom)))
                 .border(1.dp, tokens.borderHighlight, RoundedCornerShape(14.dp))
                 .clickable(onClick = onOpenSettings)
-                .testTag("home_profile_button"),
+                .testTag("home_themes_button"),
             contentAlignment = Alignment.Center,
           ) {
             Icon(
-              imageVector = Icons.Rounded.Person,
-              contentDescription = "Profile and settings",
-              tint = tokens.textPrimary,
+              imageVector = Icons.Rounded.Palette,
+              contentDescription = "Themes and settings",
+              tint = tokens.accentPrimary,
               modifier = Modifier.size(22.dp),
             )
           }
         }
       }
 
-      // Aero Glass Link Bar + Full-Width Glossy Paste Link Button (Bulk removed)
+      // TikTok Link Input + Full-Width Paste Link CTA
       item {
         GlassCard(elevated = true, cornerRadius = 20.dp) {
           Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+              GlassBadge(text = "TikTok Only", accentColor = tokens.accentPrimary)
+              GlassBadge(text = "HD · MP3", accentColor = tokens.accentSecondary)
+            }
+
             OutlinedTextField(
               value = uiState.urlInput,
               onValueChange = onUrlChanged,
@@ -195,9 +180,9 @@ fun HomeScreen(
               },
               leadingIcon = {
                 Icon(
-                  imageVector = Icons.Rounded.Search,
+                  imageVector = Icons.Rounded.MusicNote,
                   contentDescription = null,
-                  tint = AeroAqua,
+                  tint = tokens.accentPrimary,
                 )
               },
               trailingIcon = {
@@ -217,14 +202,14 @@ fun HomeScreen(
                   IconButton(
                     onClick = {
                       keyboard?.hide()
-                      onSubmitSearchOrLink()
+                      onSubmitTikTokLink()
                     },
                     modifier = Modifier.testTag("submit_search_button"),
                   ) {
                     Icon(
                       imageVector = Icons.Rounded.Download,
-                      contentDescription = "Analyze link or search",
-                      tint = AeroAqua,
+                      contentDescription = "Analyze TikTok link",
+                      tint = tokens.accentPrimary,
                     )
                   }
                 }
@@ -233,20 +218,20 @@ fun HomeScreen(
               shape = RoundedCornerShape(14.dp),
               colors =
                 OutlinedTextFieldDefaults.colors(
-                  focusedBorderColor = AeroAqua,
+                  focusedBorderColor = tokens.accentPrimary,
                   unfocusedBorderColor = tokens.borderSubtle,
                   focusedContainerColor = tokens.glassTop.copy(alpha = if (tokens.isDark) 0.16f else 0.72f),
                   unfocusedContainerColor = tokens.glassBottom.copy(alpha = if (tokens.isDark) 0.25f else 0.55f),
                   focusedTextColor = tokens.textPrimary,
                   unfocusedTextColor = tokens.textPrimary,
-                  cursorColor = AeroAqua,
+                  cursorColor = tokens.accentPrimary,
                 ),
-              keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+              keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
               keyboardActions =
                 KeyboardActions(
-                  onSearch = {
+                  onGo = {
                     keyboard?.hide()
-                    onSubmitSearchOrLink()
+                    onSubmitTikTokLink()
                   }
                 ),
             )
@@ -269,9 +254,9 @@ fun HomeScreen(
                   onUrlChanged(clipText)
                   onAnalyzeDirectUrl(clipText)
                 } else if (uiState.urlInput.isNotBlank()) {
-                  onSubmitSearchOrLink()
+                  onSubmitTikTokLink()
                 } else {
-                  onShowMessage("Clipboard is empty. Copy a video link first.")
+                  onShowMessage("Clipboard is empty. Copy a TikTok link first.")
                 }
               },
               modifier = Modifier.fillMaxWidth().testTag("prominent_paste_button"),
@@ -288,164 +273,125 @@ fun HomeScreen(
         }
       }
 
-      // Supported Platform Shortcuts
+      // Quick Actions: TikTok, TikTok Login, Open Phone Video
       item {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
           Text(
-            text = "Supported Platforms",
+            text = "Quick Actions",
             style = MaterialTheme.typography.titleMedium,
             color = tokens.textPrimary,
             fontWeight = FontWeight.SemiBold,
           )
           Row(
-            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
           ) {
-            shortcuts.forEach { shortcut ->
-              GlassCard(
-                cornerRadius = 16.dp,
-                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
-                onClick = { onOpenPlatformInBrowser(shortcut.platform.homeUrl) },
-                modifier = Modifier.testTag("platform_shortcut_${shortcut.platform.name}"),
-              ) {
-                Column(
-                  horizontalAlignment = Alignment.CenterHorizontally,
-                  verticalArrangement = Arrangement.spacedBy(6.dp),
-                  modifier = Modifier.widthIn(min = 66.dp),
-                ) {
-                  Box(
-                    modifier =
-                      Modifier.size(40.dp)
-                        .clip(CircleShape)
-                        .background(shortcut.tint.copy(alpha = 0.20f))
-                        .border(1.dp, shortcut.tint.copy(alpha = 0.65f), CircleShape),
-                    contentAlignment = Alignment.Center,
-                  ) {
-                    Icon(
-                      imageVector = shortcut.icon,
-                      contentDescription = shortcut.label,
-                      tint = shortcut.tint,
-                      modifier = Modifier.size(22.dp),
-                    )
-                  }
-                  Text(
-                    text = shortcut.label,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = tokens.textPrimary,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                  )
-                }
-              }
-            }
+            QuickActionTile(
+              label = "Open\nTikTok",
+              icon = Icons.Rounded.MusicNote,
+              tint = tokens.accentPrimary,
+              onClick = { onOpenPlatformInBrowser("https://www.tiktok.com") },
+              modifier = Modifier.weight(1f).testTag("quick_open_tiktok"),
+            )
+            QuickActionTile(
+              label = "Phone\nVideo",
+              icon = Icons.Rounded.VideoLibrary,
+              tint = tokens.accentSecondary,
+              onClick = onOpenDeviceMediaPicker,
+              modifier = Modifier.weight(1f).testTag("quick_open_phone_media"),
+            )
+            QuickActionTile(
+              label = "TikTok\nLogin",
+              icon = Icons.Rounded.AccountCircle,
+              tint = tokens.accentTertiary,
+              onClick = { onOpenPlatformInBrowser("https://www.tiktok.com/login") },
+              modifier = Modifier.weight(1f).testTag("quick_tiktok_login"),
+            )
           }
         }
       }
 
-      // Trending / Search Header
+      // Device Storage Media Player Card (zero-permission SAF picker)
       item {
-        Row(
-          modifier = Modifier.fillMaxWidth(),
-          verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
+        GlassCard(cornerRadius = 20.dp) {
+          Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+              Box(
+                modifier =
+                  Modifier.size(46.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(tokens.accentSecondary.copy(alpha = 0.22f))
+                    .border(1.dp, tokens.accentSecondary.copy(alpha = 0.65f), RoundedCornerShape(14.dp)),
+                contentAlignment = Alignment.Center,
+              ) {
+                Icon(
+                  imageVector = Icons.Rounded.FolderOpen,
+                  contentDescription = null,
+                  tint = tokens.accentSecondary,
+                  modifier = Modifier.size(24.dp),
+                )
+              }
+              Column(modifier = Modifier.weight(1f)) {
+                Text(
+                  text = "Open Storage Video & Audio",
+                  style = MaterialTheme.typography.titleMedium,
+                  color = tokens.textPrimary,
+                  fontWeight = FontWeight.Bold,
+                )
+                Text(
+                  text = "Pick any video or audio file from your phone and play it inside YodaSave.",
+                  style = MaterialTheme.typography.bodySmall,
+                  color = tokens.textSecondary,
+                )
+              }
+            }
+            PrismPrimaryButton(
+              text = stringResource(R.string.btn_open_device_media),
+              onClick = onOpenDeviceMediaPicker,
+              modifier = Modifier.fillMaxWidth().testTag("home_open_device_media_button"),
+              leadingIcon = {
+                Icon(
+                  imageVector = Icons.Rounded.VideoLibrary,
+                  contentDescription = null,
+                  tint = Color.White,
+                  modifier = Modifier.size(18.dp),
+                )
+              },
+            )
+          }
+        }
+      }
+
+      // Recent Saved TikTok Media (if any) or 3-Step Guide
+      if (recentDownloads.isNotEmpty()) {
+        item {
           Text(
-            text =
-              if (uiState.searchQueryActive) "Search Results"
-              else "Trending & Recommended",
+            text = "Recent TikTok Saves",
             style = MaterialTheme.typography.titleLarge,
             color = tokens.textPrimary,
           )
-          if (uiState.searchQueryActive) {
-            GlassActionChip(
-              text = "Trending",
-              onClick = onClearSearch,
-              accentColor = AeroAqua,
-            )
-          } else {
-            IconButton(onClick = onRetryTrending) {
-              Icon(
-                imageVector = Icons.Rounded.Refresh,
-                contentDescription = "Refresh trending feed",
-                tint = tokens.textSecondary,
-              )
-            }
-          }
         }
-      }
-
-      // Feed Content
-      if ((uiState.isTrendingLoading && !uiState.searchQueryActive) || uiState.isSearching) {
-        item {
-          GlassCard(modifier = Modifier.fillMaxWidth()) {
-            Row(
-              modifier = Modifier.fillMaxWidth().padding(vertical = 22.dp),
-              horizontalArrangement = Arrangement.Center,
-              verticalAlignment = Alignment.CenterVertically,
-            ) {
-              CircularProgressIndicator(
-                color = AeroAqua,
-                strokeWidth = 2.5.dp,
-                modifier = Modifier.size(24.dp),
-              )
-              Spacer(modifier = Modifier.width(12.dp))
-              Text(
-                text = if (uiState.isSearching) "Searching videos…" else "Loading trending videos…",
-                style = MaterialTheme.typography.bodyLarge,
-                color = tokens.textPrimary,
-              )
-            }
-          }
-        }
-      } else if (feedList.isEmpty()) {
-        item {
-          GlassCard(modifier = Modifier.fillMaxWidth()) {
-            Column(
-              modifier = Modifier.fillMaxWidth().padding(vertical = 18.dp),
-              horizontalAlignment = Alignment.CenterHorizontally,
-              verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-              Icon(
-                imageVector = Icons.Rounded.Language,
-                contentDescription = null,
-                tint = AeroAqua,
-                modifier = Modifier.size(36.dp),
-              )
-              Text(
-                text =
-                  if (uiState.searchQueryActive) "No matching videos found"
-                  else uiState.trendingError ?: "No trending videos loaded",
-                style = MaterialTheme.typography.titleMedium,
-                color = tokens.textPrimary,
-              )
-              Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                GlassActionChip(
-                  text = "Retry",
-                  onClick =
-                    if (uiState.searchQueryActive) onSubmitSearchOrLink else onRetryTrending,
-                )
-                GlassActionChip(
-                  text = "Open Browser",
-                  selected = true,
-                  accentColor = AeroSapphire,
-                  onClick = {
-                    val q = uiState.urlInput.trim()
-                    val target =
-                      if (q.isNotBlank()) "https://www.google.com/search?q=${android.net.Uri.encode(q)}"
-                      else "https://m.youtube.com"
-                    onOpenPlatformInBrowser(target)
-                  },
-                )
-              }
-            }
-          }
+        items(recentDownloads.take(4), key = { "recent_${it.id}" }) { record ->
+          RecentSavedCard(record = record, onClick = { onPlaySavedItem(record) })
         }
       } else {
-        items(feedList, key = { it.id }) { item ->
-          TrendingVideoCard(
-            item = item,
-            onClick = { onAnalyzeDirectUrl(item.sourceUrl) },
-          )
+        item {
+          GlassCard(cornerRadius = 20.dp) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+              Text(
+                text = "How to Save TikTok Videos",
+                style = MaterialTheme.typography.titleMedium,
+                color = tokens.textPrimary,
+                fontWeight = FontWeight.Bold,
+              )
+              GuideStepRow("1", "Copy any TikTok video link or tap Share → YodaSave.")
+              GuideStepRow("2", "Tap Paste TikTok Link above to load HD & MP3 options.")
+              GuideStepRow("3", "Save watermark-free HD video or play in Built-in Player.")
+            }
+          }
         }
       }
     }
@@ -453,94 +399,147 @@ fun HomeScreen(
 }
 
 @Composable
-private fun TrendingVideoCard(
-  item: TrendingVideoItem,
+private fun QuickActionTile(
+  label: String,
+  icon: ImageVector,
+  tint: Color,
   onClick: () -> Unit,
+  modifier: Modifier = Modifier,
 ) {
   val tokens = YodaTheme.glass
   GlassCard(
     cornerRadius = 18.dp,
-    contentPadding = PaddingValues(10.dp),
+    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 14.dp),
     onClick = onClick,
-    modifier = Modifier.fillMaxWidth().testTag("trending_card_${item.id}"),
+    modifier = modifier,
   ) {
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(
+      horizontalAlignment = Alignment.CenterHorizontally,
+      verticalArrangement = Arrangement.spacedBy(8.dp),
+      modifier = Modifier.fillMaxWidth(),
+    ) {
       Box(
         modifier =
-          Modifier.fillMaxWidth()
-            .aspectRatio(16f / 9f)
-            .clip(RoundedCornerShape(12.dp))
+          Modifier.size(42.dp)
+            .clip(CircleShape)
+            .background(tint.copy(alpha = 0.22f))
+            .border(1.dp, tint.copy(alpha = 0.65f), CircleShape),
+        contentAlignment = Alignment.Center,
+      ) {
+        Icon(
+          imageVector = icon,
+          contentDescription = label.replace("\n", " "),
+          tint = tint,
+          modifier = Modifier.size(22.dp),
+        )
+      }
+      Text(
+        text = label,
+        style = MaterialTheme.typography.labelMedium,
+        color = tokens.textPrimary,
+        fontWeight = FontWeight.SemiBold,
+        textAlign = TextAlign.Center,
+        maxLines = 2,
+      )
+    }
+  }
+}
+
+@Composable
+private fun GuideStepRow(stepNumber: String, text: String) {
+  val tokens = YodaTheme.glass
+  Row(
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.spacedBy(10.dp),
+  ) {
+    Box(
+      modifier =
+        Modifier.size(28.dp)
+          .clip(CircleShape)
+          .background(tokens.brandGradientBrush)
+          .border(1.dp, Color.White.copy(alpha = 0.65f), CircleShape),
+      contentAlignment = Alignment.Center,
+    ) {
+      Text(
+        text = stepNumber,
+        style = MaterialTheme.typography.labelMedium,
+        color = Color.White,
+        fontWeight = FontWeight.Bold,
+      )
+    }
+    Text(
+      text = text,
+      style = MaterialTheme.typography.bodyMedium,
+      color = tokens.textSecondary,
+      modifier = Modifier.weight(1f),
+    )
+  }
+}
+
+@Composable
+private fun RecentSavedCard(
+  record: DownloadRecordEntity,
+  onClick: () -> Unit,
+) {
+  val tokens = YodaTheme.glass
+  val format =
+    DownloadFormat.entries.firstOrNull { it.name == record.format } ?: DownloadFormat.MP4_HD
+  GlassCard(
+    cornerRadius = 16.dp,
+    contentPadding = PaddingValues(10.dp),
+    onClick = onClick,
+    modifier = Modifier.fillMaxWidth().testTag("recent_saved_${record.id}"),
+  ) {
+    Row(
+      modifier = Modifier.fillMaxWidth(),
+      verticalAlignment = Alignment.CenterVertically,
+    ) {
+      Box(
+        modifier =
+          Modifier.size(width = 72.dp, height = 54.dp)
+            .clip(RoundedCornerShape(10.dp))
             .background(tokens.bgTop)
+            .border(0.8.dp, tokens.borderSubtle, RoundedCornerShape(10.dp)),
+        contentAlignment = Alignment.Center,
       ) {
         AsyncImage(
-          model = item.thumbnailUrl,
-          contentDescription = item.title,
+          model = record.coverUrl,
+          contentDescription = record.title,
           contentScale = ContentScale.Crop,
           modifier = Modifier.fillMaxSize(),
         )
         Box(
           modifier =
-            Modifier.fillMaxSize()
-              .background(
-                Brush.verticalGradient(
-                  listOf(Color.Transparent, Color.Black.copy(alpha = 0.55f))
-                )
-              )
-        )
-        if (item.durationSeconds > 0) {
-          GlassBadge(
-            text = Formatters.formatDuration(item.durationSeconds),
-            accentColor = Color.White,
-            modifier = Modifier.align(Alignment.BottomEnd).padding(8.dp),
-          )
-        }
-        GlassBadge(
-          text = item.platform.displayName,
-          accentColor = AeroSapphire,
-          modifier = Modifier.align(Alignment.TopStart).padding(8.dp),
-        )
-      }
-
-      Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
-      ) {
-        Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
-          Text(
-            text = item.title,
-            style = MaterialTheme.typography.titleMedium,
-            color = tokens.textPrimary,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-          )
-          Spacer(modifier = Modifier.height(2.dp))
-          val sub =
-            listOf(item.author, item.viewsLabel).filter { it.isNotBlank() }.joinToString(" · ")
-          Text(
-            text = sub,
-            style = MaterialTheme.typography.bodyMedium,
-            color = tokens.textSecondary,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-          )
-        }
-
-        Box(
-          modifier =
-            Modifier.size(48.dp)
-              .clip(RoundedCornerShape(14.dp))
-              .background(BrandGradientBrush)
-              .border(1.dp, Color.White.copy(alpha = 0.65f), RoundedCornerShape(14.dp)),
+            Modifier.size(28.dp)
+              .clip(CircleShape)
+              .background(tokens.brandGradientBrush),
           contentAlignment = Alignment.Center,
         ) {
           Icon(
-            imageVector = Icons.Rounded.Download,
-            contentDescription = "Download ${item.title}",
+            imageVector = if (format.isAudio) Icons.Rounded.MusicNote else Icons.Rounded.PlayArrow,
+            contentDescription = "Play ${record.title}",
             tint = Color.White,
-            modifier = Modifier.size(22.dp),
+            modifier = Modifier.size(16.dp),
           )
         }
+      }
+      Spacer(modifier = Modifier.width(12.dp))
+      Column(modifier = Modifier.weight(1f)) {
+        Text(
+          text = record.title,
+          style = MaterialTheme.typography.titleSmall,
+          color = tokens.textPrimary,
+          fontWeight = FontWeight.SemiBold,
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis,
+        )
+        Spacer(modifier = Modifier.height(2.dp))
+        Text(
+          text = "${format.shortTag} · ${Formatters.formatBytes(record.fileSizeBytes)}",
+          style = MaterialTheme.typography.labelSmall,
+          color = tokens.textSecondary,
+          maxLines = 1,
+        )
       }
     }
   }

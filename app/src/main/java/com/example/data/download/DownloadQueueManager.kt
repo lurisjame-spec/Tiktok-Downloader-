@@ -13,7 +13,7 @@ import com.example.data.model.QueueMetrics
 import com.example.data.model.QueueTaskStatus
 import com.example.data.network.NetworkMonitor
 import com.example.data.network.NetworkSnapshot
-import com.example.data.network.UniversalMediaResolver
+import com.example.data.network.TikTokResolverService
 import com.example.data.settings.AppSettingsRepository
 import com.example.data.settings.DownloadLocation
 import com.example.service.DownloadQueueService
@@ -67,7 +67,7 @@ class DownloadQueueManager private constructor(private val appContext: Context) 
   private val db = AppDatabase.getInstance(appContext)
   private val taskDao = db.downloadTaskDao()
   private val historyDao = db.downloadHistoryDao()
-  private val resolver = UniversalMediaResolver()
+  private val resolver = TikTokResolverService()
   private val downloader = MediaDownloader(appContext)
   private val settingsRepo = AppSettingsRepository(appContext)
   val networkMonitor = NetworkMonitor(appContext)

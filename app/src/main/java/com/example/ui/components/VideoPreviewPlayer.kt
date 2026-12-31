@@ -13,25 +13,23 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
+import androidx.compose.material.icons.rounded.Cancel
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Forward10
@@ -51,6 +49,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -90,10 +89,6 @@ import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import coil.compose.AsyncImage
-import com.example.ui.theme.AeroAqua
-import com.example.ui.theme.AeroDeepBlue
-import com.example.ui.theme.AeroSapphire
-import com.example.ui.theme.BrandGradientBrush
 import com.example.ui.theme.ErrorCrimson
 import com.example.ui.theme.JetBrainsMonoFamily
 import com.example.ui.theme.ObsidianBg
@@ -101,10 +96,6 @@ import com.example.ui.theme.YodaTheme
 import com.example.util.Formatters
 import kotlinx.coroutines.delay
 
-/**
- * Safe inline Media3 player using a TextureView-backed PlayerView to avoid SurfaceView
- * clipping or crashes inside Compose rounded containers and dialogs on HyperOS 4.
- */
 @OptIn(UnstableApi::class)
 private fun buildConfiguredExoPlayer(
   context: android.content.Context,
@@ -133,6 +124,19 @@ private fun buildConfiguredExoPlayer(
     .build()
 }
 
+private fun stopAndReleaseSafe(player: ExoPlayer?) {
+  if (player == null) return
+  runCatching {
+    player.playWhenReady = false
+    player.stop()
+    player.clearMediaItems()
+  }
+}
+
+/**
+ * Safe inline Media3 player using a TextureView-backed PlayerView with explicit Cancel button
+ * so users can stop streaming immediately.
+ */
 @OptIn(UnstableApi::class)
 @Composable
 fun Media3PreviewPlayer(
@@ -141,9 +145,11 @@ fun Media3PreviewPlayer(
   autoPlay: Boolean = true,
   userAgent: String? = null,
   httpHeaders: Map<String, String> = emptyMap(),
+  onCancel: (() -> Unit)? = null,
 ) {
   val context = LocalContext.current
   val lifecycleOwner = LocalLifecycleOwner.current
+  val tokens = YodaTheme.glass
   var isBuffering by remember { mutableStateOf(true) }
   var errorText by remember { mutableStateOf<String?>(null) }
   var retryTrigger by remember { mutableLongStateOf(0L) }
@@ -156,6 +162,11 @@ fun Media3PreviewPlayer(
         }
       }.getOrNull()
     }
+
+  val cancelPreview: () -> Unit = {
+    stopAndReleaseSafe(exoPlayer)
+    onCancel?.invoke()
+  }
 
   LaunchedEffect(mediaUrl, exoPlayer, retryTrigger) {
     val player = exoPlayer ?: return@LaunchedEffect
@@ -187,7 +198,7 @@ fun Media3PreviewPlayer(
             when (cause) {
               is HttpDataSource.InvalidResponseCodeException ->
                 if (cause.responseCode == 403 || cause.responseCode == 410) {
-                  "Stream link expired or blocked (HTTP ${cause.responseCode}). Try downloading or re-analyzing the link."
+                  "Stream link expired or blocked (HTTP ${cause.responseCode}). Try downloading or re-analyzing."
                 } else {
                   "Stream server error (HTTP ${cause.responseCode})."
                 }
@@ -234,12 +245,21 @@ fun Media3PreviewPlayer(
           maxLines = 3,
           overflow = TextOverflow.Ellipsis,
         )
-        if (exoPlayer != null) {
-          GlassActionChip(
-            text = "Retry Stream",
-            onClick = { retryTrigger++ },
-            accentColor = AeroAqua,
-          )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+          if (exoPlayer != null) {
+            GlassActionChip(
+              text = "Retry",
+              onClick = { retryTrigger++ },
+              accentColor = tokens.accentPrimary,
+            )
+          }
+          if (onCancel != null) {
+            GlassActionChip(
+              text = "Cancel",
+              onClick = cancelPreview,
+              accentColor = ErrorCrimson,
+            )
+          }
         }
       }
     } else {
@@ -266,7 +286,6 @@ fun Media3PreviewPlayer(
                   ViewGroup.LayoutParams.MATCH_PARENT,
                 )
             }
-          // Attach a TextureView surface when possible to prevent HyperOS SurfaceView z-order artifacts
           runCatching {
             val tv = TextureView(ctx)
             tv.layoutParams =
@@ -277,7 +296,8 @@ fun Media3PreviewPlayer(
             exoPlayer.setVideoTextureView(tv)
             playerView.videoSurfaceView?.let { surface ->
               if (surface !== tv) {
-                (playerView.findViewById<FrameLayout>(androidx.media3.ui.R.id.exo_content_frame))
+                playerView
+                  .findViewById<FrameLayout>(androidx.media3.ui.R.id.exo_content_frame)
                   ?.apply {
                     removeAllViews()
                     addView(tv)
@@ -296,10 +316,53 @@ fun Media3PreviewPlayer(
       )
 
       if (isBuffering) {
-        CircularProgressIndicator(
-          color = AeroAqua,
-          strokeWidth = 3.dp,
-          modifier = Modifier.size(36.dp),
+        Column(
+          horizontalAlignment = Alignment.CenterHorizontally,
+          verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+          CircularProgressIndicator(
+            color = tokens.accentPrimary,
+            strokeWidth = 3.dp,
+            modifier = Modifier.size(36.dp),
+          )
+          if (onCancel != null) {
+            GlassActionChip(
+              text = "Cancel",
+              onClick = cancelPreview,
+              accentColor = ErrorCrimson,
+            )
+          }
+        }
+      }
+    }
+
+    // Persistent top-right Cancel pill for inline preview
+    if (onCancel != null && errorText == null) {
+      Row(
+        modifier =
+          Modifier.align(Alignment.TopEnd)
+            .padding(6.dp)
+            .minimumInteractiveComponentSize()
+            .clip(RoundedCornerShape(999.dp))
+            .background(Color.Black.copy(alpha = 0.68f))
+            .border(1.dp, Color.White.copy(alpha = 0.45f), RoundedCornerShape(999.dp))
+            .clickable(onClick = cancelPreview)
+            .padding(horizontal = 10.dp, vertical = 6.dp)
+            .testTag("inline_preview_cancel_button"),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+      ) {
+        Icon(
+          imageVector = Icons.Rounded.Close,
+          contentDescription = "Cancel preview",
+          tint = Color.White,
+          modifier = Modifier.size(16.dp),
+        )
+        Text(
+          text = "Cancel",
+          style = MaterialTheme.typography.labelSmall,
+          color = Color.White,
+          fontWeight = FontWeight.SemiBold,
         )
       }
     }
@@ -307,8 +370,8 @@ fun Media3PreviewPlayer(
 }
 
 /**
- * Full-featured Classic Aero Glass Built-In Media Player Dialog for opening downloaded videos and
- * audio directly inside YodaSave with zero reliance on external players.
+ * Full-featured Built-In Media Player Dialog for opening downloaded TikTok videos/audio or
+ * device storage media picked via SAF, with an explicit Cancel / Stop & Close action.
  */
 @OptIn(UnstableApi::class)
 @Composable
@@ -342,6 +405,11 @@ fun BuiltInMediaPlayerDialog(
         buildConfiguredExoPlayer(context, userAgent, httpHeaders)
       }.getOrNull()
     }
+
+  val cancelAndClose: () -> Unit = {
+    stopAndReleaseSafe(exoPlayer)
+    onClose()
+  }
 
   LaunchedEffect(mediaUri, exoPlayer) {
     val player = exoPlayer ?: return@LaunchedEffect
@@ -423,7 +491,7 @@ fun BuiltInMediaPlayerDialog(
     } else 1f
 
   Dialog(
-    onDismissRequest = onClose,
+    onDismissRequest = cancelAndClose,
     properties = DialogProperties(usePlatformDefaultWidth = false),
   ) {
     val cardModifier =
@@ -458,7 +526,7 @@ fun BuiltInMediaPlayerDialog(
             Text(
               text = "Built-in Player · $formatLabel",
               style = MaterialTheme.typography.labelSmall,
-              color = AeroAqua,
+              color = tokens.accentPrimary,
             )
           }
           Row(verticalAlignment = Alignment.CenterVertically) {
@@ -475,10 +543,13 @@ fun BuiltInMediaPlayerDialog(
                 )
               }
             }
-            IconButton(onClick = onClose, modifier = Modifier.testTag("player_close_button")) {
+            IconButton(
+              onClick = cancelAndClose,
+              modifier = Modifier.testTag("player_close_button"),
+            ) {
               Icon(
                 imageVector = Icons.Rounded.Close,
-                contentDescription = "Close built-in player",
+                contentDescription = "Cancel and close built-in player",
                 tint = tokens.textPrimary,
               )
             }
@@ -488,7 +559,7 @@ fun BuiltInMediaPlayerDialog(
         // Viewport (Video or Audio Art)
         val viewportModifier =
           if (isFullscreen) Modifier.fillMaxWidth().weight(1f)
-          else Modifier.fillMaxWidth().aspectRatio(if (isAudio) 16f / 10f else 16f / 10f)
+          else Modifier.fillMaxWidth().aspectRatio(16f / 10f)
 
         Box(
           modifier =
@@ -496,7 +567,7 @@ fun BuiltInMediaPlayerDialog(
               .clip(RoundedCornerShape(16.dp))
               .background(
                 if (isAudio) {
-                  Brush.verticalGradient(listOf(Color(0xFF0E2C52), Color(0xFF061529)))
+                  Brush.verticalGradient(listOf(tokens.backdropMid, tokens.backdropBottom))
                 } else {
                   Brush.verticalGradient(listOf(Color.Black, Color.Black))
                 }
@@ -508,7 +579,7 @@ fun BuiltInMediaPlayerDialog(
             exoPlayer == null || playbackError != null -> {
               Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
                 modifier = Modifier.padding(20.dp),
               ) {
                 Icon(
@@ -522,6 +593,11 @@ fun BuiltInMediaPlayerDialog(
                   style = MaterialTheme.typography.bodyMedium,
                   color = Color.White,
                   textAlign = TextAlign.Center,
+                )
+                GlassActionChip(
+                  text = "Cancel",
+                  onClick = cancelAndClose,
+                  accentColor = ErrorCrimson,
                 )
               }
             }
@@ -542,7 +618,7 @@ fun BuiltInMediaPlayerDialog(
                     Modifier.size(104.dp)
                       .scale(pulseScale)
                       .clip(CircleShape)
-                      .background(BrandGradientBrush)
+                      .background(tokens.brandGradientBrush)
                       .border(2.dp, Color.White.copy(alpha = 0.72f), CircleShape),
                   contentAlignment = Alignment.Center,
                 ) {
@@ -606,11 +682,22 @@ fun BuiltInMediaPlayerDialog(
           }
 
           if (isBuffering && playbackError == null && exoPlayer != null) {
-            CircularProgressIndicator(
-              color = AeroAqua,
-              strokeWidth = 3.dp,
-              modifier = Modifier.size(36.dp),
-            )
+            Column(
+              horizontalAlignment = Alignment.CenterHorizontally,
+              verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+              CircularProgressIndicator(
+                color = tokens.accentPrimary,
+                strokeWidth = 3.dp,
+                modifier = Modifier.size(36.dp),
+              )
+              GlassActionChip(
+                text = "Cancel Loading",
+                onClick = cancelAndClose,
+                accentColor = ErrorCrimson,
+                modifier = Modifier.testTag("player_buffering_cancel_button"),
+              )
+            }
           }
         }
 
@@ -630,7 +717,7 @@ fun BuiltInMediaPlayerDialog(
             colors =
               SliderDefaults.colors(
                 thumbColor = Color.White,
-                activeTrackColor = AeroAqua,
+                activeTrackColor = tokens.accentPrimary,
                 inactiveTrackColor = tokens.trackColor,
               ),
           )
@@ -663,7 +750,7 @@ fun BuiltInMediaPlayerDialog(
             Icon(
               imageVector = if (repeatOne) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat,
               contentDescription = "Toggle repeat",
-              tint = if (repeatOne) AeroAqua else tokens.textMuted,
+              tint = if (repeatOne) tokens.accentPrimary else tokens.textMuted,
             )
           }
           IconButton(
@@ -698,7 +785,7 @@ fun BuiltInMediaPlayerDialog(
             modifier =
               Modifier.size(58.dp)
                 .clip(CircleShape)
-                .background(BrandGradientBrush)
+                .background(tokens.brandGradientBrush)
                 .border(1.2.dp, Color.White.copy(alpha = 0.75f), CircleShape)
                 .testTag("player_play_pause_button"),
           ) {
@@ -729,12 +816,12 @@ fun BuiltInMediaPlayerDialog(
             Icon(
               imageVector = Icons.Rounded.Share,
               contentDescription = "Share media",
-              tint = AeroAqua,
+              tint = tokens.accentPrimary,
             )
           }
         }
 
-        // Bottom Actions: External Open + Close
+        // Bottom Actions: External App + Cancel (stops & releases playback immediately)
         Row(
           modifier = Modifier.fillMaxWidth(),
           horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -742,7 +829,7 @@ fun BuiltInMediaPlayerDialog(
           GlassActionChip(
             text = "External App",
             onClick = onOpenExternal,
-            accentColor = AeroSapphire,
+            accentColor = tokens.accentSecondary,
             modifier = Modifier.weight(1f),
             leadingIcon = {
               Icon(
@@ -753,10 +840,20 @@ fun BuiltInMediaPlayerDialog(
               )
             },
           )
-          PrismPrimaryButton(
-            text = "Done",
-            onClick = onClose,
-            modifier = Modifier.weight(1f),
+          GlassActionChip(
+            text = "Cancel",
+            onClick = cancelAndClose,
+            selected = true,
+            accentColor = ErrorCrimson,
+            modifier = Modifier.weight(1f).testTag("player_cancel_button"),
+            leadingIcon = {
+              Icon(
+                imageVector = Icons.Rounded.Cancel,
+                contentDescription = null,
+                tint = if (tokens.isDark) Color.White else ErrorCrimson,
+                modifier = Modifier.size(18.dp),
+              )
+            },
           )
         }
       }

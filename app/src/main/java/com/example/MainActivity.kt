@@ -94,9 +94,8 @@ import com.example.ui.screens.DownloadSheetDialog
 import com.example.ui.screens.DownloadsManagerScreen
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.SettingsScreen
-import com.example.ui.theme.AeroAqua
-import com.example.ui.theme.AeroSapphire
-import com.example.ui.theme.BrandGradientBrush
+import android.net.Uri
+import android.provider.OpenableColumns
 import com.example.ui.theme.YodaSaveTheme
 import com.example.ui.theme.YodaTheme
 import com.example.ui.viewmodel.DownloaderViewModel
@@ -144,7 +143,7 @@ class MainActivity : ComponentActivity() {
         }
       }
 
-      YodaSaveTheme(isDarkTheme = appSettings.isDarkTheme) {
+      YodaSaveTheme(themeStyle = appSettings.themeStyle) {
         YodaSaveApp(viewModel = downloaderViewModel, queueViewModel = queueViewModel)
       }
     }
@@ -179,6 +178,49 @@ fun YodaSaveApp(viewModel: DownloaderViewModel, queueViewModel: QueueViewModel) 
   val notificationLauncher =
     rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { _ -> }
 
+  val showMessage: (String) -> Unit = { msg ->
+    scope.launch { snackbarHostState.showSnackbar(msg) }
+  }
+
+  // Zero-permission SAF media picker (Google Play policy compliant — no broad storage permissions)
+  val deviceMediaPickerLauncher =
+    rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+      if (uri != null) {
+        runCatching {
+          context.contentResolver.takePersistableUriPermission(
+            uri,
+            Intent.FLAG_GRANT_READ_URI_PERMISSION,
+          )
+        }
+        val mime = runCatching { context.contentResolver.getType(uri) }.getOrNull().orEmpty()
+        val displayName =
+          runCatching {
+            context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+              ?.use { cursor ->
+                if (cursor.moveToFirst()) cursor.getString(0) else null
+              }
+          }.getOrNull()
+        val isAudio = mime.startsWith("audio/") ||
+          displayName?.lowercase()?.let {
+            it.endsWith(".mp3") || it.endsWith(".m4a") || it.endsWith(".wav") || it.endsWith(".ogg")
+          } == true
+        viewModel.openDeviceMedia(
+          mediaUri = uri.toString(),
+          title = displayName ?: if (isAudio) "Phone Audio" else "Phone Video",
+          isAudio = isAudio,
+          mimeType = mime.ifBlank { if (isAudio) "audio/*" else "video/*" },
+        )
+      }
+    }
+
+  val openDeviceMediaPicker: () -> Unit = {
+    runCatching {
+      deviceMediaPickerLauncher.launch(arrayOf("video/*", "audio/*"))
+    }.onFailure {
+      showMessage("Unable to open device media picker on this device.")
+    }
+  }
+
   val requestNotificationsIfNeeded = {
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
       runCatching {
@@ -195,6 +237,7 @@ fun YodaSaveApp(viewModel: DownloaderViewModel, queueViewModel: QueueViewModel) 
   val uiState by viewModel.uiState.collectAsStateWithLifecycle()
   val appSettings by viewModel.appSettings.collectAsStateWithLifecycle()
   val browsingHistory by viewModel.browsingHistory.collectAsStateWithLifecycle()
+  val recentSavedHistory by viewModel.recentSavedHistory.collectAsStateWithLifecycle()
   val historyItems by viewModel.filteredHistory.collectAsStateWithLifecycle()
   val historyFilter by viewModel.historyFilter.collectAsStateWithLifecycle()
   val totalSavedCount by viewModel.totalSavedCount.collectAsStateWithLifecycle()
@@ -247,10 +290,6 @@ fun YodaSaveApp(viewModel: DownloaderViewModel, queueViewModel: QueueViewModel) 
     }
   }
 
-  val showMessage: (String) -> Unit = { msg ->
-    scope.launch { snackbarHostState.showSnackbar(msg) }
-  }
-
   BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
     val useRail = maxWidth >= 600.dp
     PrismAtmosphericBackdrop()
@@ -277,7 +316,7 @@ fun YodaSaveApp(viewModel: DownloaderViewModel, queueViewModel: QueueViewModel) 
                     NavigationRailItemDefaults.colors(
                       selectedIconColor = Color.White,
                       selectedTextColor = tokens.textPrimary,
-                      indicatorColor = AeroSapphire,
+                      indicatorColor = tokens.accentSecondary,
                       unselectedIconColor = tokens.textMuted,
                       unselectedTextColor = tokens.textMuted,
                     ),
@@ -287,7 +326,7 @@ fun YodaSaveApp(viewModel: DownloaderViewModel, queueViewModel: QueueViewModel) 
                       selected = selected,
                       badgeCount =
                         if (item.route == DownloadsRoute) queueMetrics.remainingCount else 0,
-                      badgeColor = AeroAqua,
+                      badgeColor = tokens.accentPrimary,
                       unselectedColor = tokens.textMuted,
                     )
                   },
@@ -313,9 +352,10 @@ fun YodaSaveApp(viewModel: DownloaderViewModel, queueViewModel: QueueViewModel) 
               composable<HomeRoute> {
                 HomeScreen(
                   uiState = uiState,
+                  recentDownloads = recentSavedHistory,
                   onUrlChanged = viewModel::onUrlChanged,
                   onClearSearch = viewModel::clearUrl,
-                  onSubmitSearchOrLink = viewModel::submitSearchOrLink,
+                  onSubmitTikTokLink = viewModel::submitTikTokLink,
                   onAnalyzeDirectUrl = { url ->
                     viewModel.analyzeLink(rawInputOverride = url, autoDownloadBestHd = false)
                   },
@@ -323,8 +363,9 @@ fun YodaSaveApp(viewModel: DownloaderViewModel, queueViewModel: QueueViewModel) 
                     viewModel.openInBrowser(url)
                     navigateTo(BrowserRoute)
                   },
+                  onOpenDeviceMediaPicker = openDeviceMediaPicker,
+                  onPlaySavedItem = viewModel::openVaultPlayer,
                   onOpenSettings = { navigateTo(SettingsRoute) },
-                  onRetryTrending = viewModel::loadTrending,
                   onShowMessage = showMessage,
                 )
               }
@@ -375,6 +416,7 @@ fun YodaSaveApp(viewModel: DownloaderViewModel, queueViewModel: QueueViewModel) 
                   onPlayHistoryItem = viewModel::openVaultPlayer,
                   onDeleteHistoryItem = viewModel::deleteHistoryItem,
                   onClearHistory = viewModel::clearHistory,
+                  onOpenDeviceMediaPicker = openDeviceMediaPicker,
                   onShowMessage = showMessage,
                 )
               }
@@ -383,7 +425,7 @@ fun YodaSaveApp(viewModel: DownloaderViewModel, queueViewModel: QueueViewModel) 
                 SettingsScreen(
                   settings = appSettings,
                   totalSavedCount = totalSavedCount,
-                  onToggleDarkTheme = viewModel::setDarkTheme,
+                  onSelectThemeStyle = viewModel::setThemeStyle,
                   onSelectDownloadLocation = viewModel::setDownloadLocation,
                   onSelectDefaultResolution = viewModel::setDefaultResolution,
                   onToggleWifiOnly = viewModel::setWifiOnly,
@@ -514,7 +556,7 @@ private fun FloatingAeroDockBar(
 
       val itemBg =
         if (selected) {
-          Modifier.background(BrandGradientBrush)
+          Modifier.background(tokens.brandGradientBrush)
             .border(0.9.dp, Color.White.copy(alpha = 0.7f), pillShape)
         } else {
           Modifier.background(Color.Transparent)
@@ -528,7 +570,7 @@ private fun FloatingAeroDockBar(
             .then(itemBg)
             .clickable(
               interactionSource = remember { MutableInteractionSource() },
-              indication = ripple(color = AeroAqua.copy(alpha = 0.25f)),
+              indication = ripple(color = tokens.accentPrimary.copy(alpha = 0.25f)),
               onClick = { onNavigate(item.route) },
             )
             .padding(vertical = 6.dp)
@@ -540,7 +582,7 @@ private fun FloatingAeroDockBar(
           item = item,
           selected = selected,
           badgeCount = badgeCount,
-          badgeColor = AeroAqua,
+          badgeColor = tokens.accentPrimary,
           unselectedColor = tokens.textMuted,
         )
         Text(

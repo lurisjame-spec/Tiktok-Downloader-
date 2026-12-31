@@ -9,9 +9,10 @@ import com.example.data.local.DownloadHistoryDao
 import com.example.data.local.DownloadRecordEntity
 import com.example.data.model.DownloadFormat
 import com.example.data.model.DownloadStreamState
+import com.example.data.model.MediaPlatform
+import com.example.data.model.MediaStreamOption
 import com.example.data.model.TikTokMediaMetadata
-import com.example.data.model.TrendingVideoItem
-import com.example.data.network.UniversalMediaResolver
+import com.example.data.network.TikTokResolverService
 import com.example.data.settings.DownloadLocation
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -19,7 +20,7 @@ import kotlinx.coroutines.withContext
 
 class DownloadRepository(
   private val context: Context,
-  private val resolver: UniversalMediaResolver,
+  private val tikTokResolver: TikTokResolverService,
   private val downloader: MediaDownloader,
   private val historyDao: DownloadHistoryDao,
   private val browsingHistoryDao: BrowsingHistoryDao,
@@ -27,21 +28,79 @@ class DownloadRepository(
   val history: Flow<List<DownloadRecordEntity>> = historyDao.observeAll()
   val browsingHistory: Flow<List<BrowsingHistoryEntity>> = browsingHistoryDao.observeRecent()
 
-  fun extractAnyUrl(input: String): String? = resolver.extractAnyUrl(input)
+  fun extractTikTokUrl(input: String): String? = tikTokResolver.extractTikTokUrl(input)
 
-  suspend fun analyzeLink(rawInput: String): Result<TikTokMediaMetadata> = resolver.resolve(rawInput)
+  suspend fun analyzeLink(rawInput: String): Result<TikTokMediaMetadata> =
+    tikTokResolver.resolve(rawInput)
 
-  suspend fun buildFromBrowserStreams(
+  fun buildFromBrowserDetectedStreams(
     pageUrl: String,
     pageTitle: String,
     detectedUrls: List<String>,
-  ): TikTokMediaMetadata =
-    resolver.buildFromBrowserDetectedStreams(pageUrl, pageTitle, detectedUrls)
-
-  suspend fun fetchTrending(): Result<List<TrendingVideoItem>> = resolver.fetchTrendingVideos()
-
-  suspend fun searchVideos(query: String): Result<List<TrendingVideoItem>> =
-    resolver.searchVideos(query)
+  ): TikTokMediaMetadata {
+    val cleanUrls =
+      detectedUrls
+        .map { it.trim() }
+        .filter { it.startsWith("http") }
+        .distinct()
+    val videoUrl =
+      cleanUrls.firstOrNull {
+        val l = it.lowercase()
+        !l.contains(".mp3") && !l.contains(".m4a")
+      } ?: cleanUrls.firstOrNull()
+    val audioUrl =
+      cleanUrls.firstOrNull {
+        val l = it.lowercase()
+        l.contains(".mp3") || l.contains(".m4a")
+      }
+    val options = mutableListOf<MediaStreamOption>()
+    if (!videoUrl.isNullOrBlank()) {
+      options +=
+        MediaStreamOption(
+          format = DownloadFormat.MP4_HD,
+          resolutionTag = "720p",
+          codecInfo = "MP4",
+          url = videoUrl,
+          isWatermarkFree = true,
+          isMuxed = true,
+        )
+    }
+    if (!audioUrl.isNullOrBlank()) {
+      options +=
+        MediaStreamOption(
+          format = DownloadFormat.MP3_AUDIO,
+          resolutionTag = "Audio",
+          codecInfo = "MP3",
+          url = audioUrl,
+          isWatermarkFree = true,
+          isMuxed = true,
+        )
+    }
+    val id =
+      Regex("""/video/(\d+)""").find(pageUrl)?.groupValues?.getOrNull(1)
+        ?: System.currentTimeMillis().toString()
+    return TikTokMediaMetadata(
+      videoId = id,
+      sourceUrl = pageUrl,
+      title = pageTitle.ifBlank { "TikTok Video" }.trim(),
+      authorName = "TikTok Creator",
+      authorHandle = "",
+      authorAvatarUrl = null,
+      coverUrl = null,
+      durationSeconds = 0,
+      hdVideoUrl = videoUrl,
+      sdVideoUrl = videoUrl,
+      watermarkedVideoUrl = null,
+      audioUrl = audioUrl,
+      hdSizeBytes = 0L,
+      sdSizeBytes = 0L,
+      audioSizeBytes = 0L,
+      musicTitle = null,
+      musicAuthor = null,
+      platform = MediaPlatform.TIKTOK,
+      streamOptions = options,
+    )
+  }
 
   fun download(
     metadata: TikTokMediaMetadata,
@@ -114,7 +173,7 @@ class DownloadRepository(
       BrowsingHistoryEntity(
         url = url,
         title = title.ifBlank { domain.ifBlank { url } },
-        domain = domain.ifBlank { "web" },
+        domain = domain.ifBlank { "tiktok.com" },
         visitedAt = System.currentTimeMillis(),
       )
     )

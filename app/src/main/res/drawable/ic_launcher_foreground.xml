@@ -3,6 +3,6 @@
     <item
         android:width="66dp"
         android:height="66dp"
-        android:drawable="@drawable/ic_yodasave_foreground_1796450972331"
+        android:drawable="@drawable/ic_yodasave_cyberpunk_1798686272926"
         android:gravity="center" />
 </layer-list>

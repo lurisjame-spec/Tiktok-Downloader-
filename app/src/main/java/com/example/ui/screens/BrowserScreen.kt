@@ -101,10 +101,6 @@ import com.example.ui.components.GlassActionChip
 import com.example.ui.components.GlassBadge
 import com.example.ui.components.GlassCard
 import com.example.ui.components.PrismPrimaryButton
-import com.example.ui.theme.BrandGradientBrush
-import com.example.ui.theme.SnapOrange
-import com.example.ui.theme.SnapPurple
-import com.example.ui.theme.SnapRed
 import com.example.ui.theme.YodaTheme
 import com.example.util.Formatters
 import java.io.File
@@ -159,7 +155,7 @@ fun BrowserScreen(
         when {
           trimmed.startsWith("http://") || trimmed.startsWith("https://") -> trimmed
           trimmed.contains(".") && !trimmed.contains(" ") -> "https://$trimmed"
-          else -> "https://www.google.com/search?q=${URLEncoder.encode(trimmed, "UTF-8")}"
+          else -> "https://www.tiktok.com/search?q=${URLEncoder.encode(trimmed, "UTF-8")}"
         }
       detectedVideoUrls.clear()
       webViewError = null
@@ -196,22 +192,16 @@ fun BrowserScreen(
     }
   }
 
-  val quickSites = remember {
+  val quickSites =
     listOf(
-      QuickSite("YouTube", "https://m.youtube.com", Icons.Rounded.PlayCircleFilled, SnapRed),
+      QuickSite("TikTok", "https://www.tiktok.com", Icons.Rounded.MusicNote, tokens.accentPrimary),
       QuickSite(
-        "YT Login",
-        "https://accounts.google.com/ServiceLogin?service=youtube&continue=https%3A%2F%2Fm.youtube.com",
+        "TikTok Login",
+        "https://www.tiktok.com/login",
         Icons.Rounded.AccountCircle,
-        SnapRed,
+        tokens.accentSecondary,
       ),
-      QuickSite("TikTok", "https://www.tiktok.com", Icons.Rounded.MusicNote, Color(0xFF25F4EE)),
-      QuickSite("Facebook", "https://m.facebook.com", Icons.Rounded.ThumbUp, Color(0xFF1877F2)),
-      QuickSite("Instagram", "https://www.instagram.com", Icons.Rounded.CameraAlt, SnapOrange),
-      QuickSite("Google", "https://www.google.com", Icons.Rounded.Public, SnapPurple),
-      QuickSite("Vimeo", "https://vimeo.com/watch", Icons.Rounded.VideoLibrary, Color(0xFF1AB7EA)),
     )
-  }
 
   Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
     Column(modifier = Modifier.fillMaxSize()) {
@@ -271,7 +261,7 @@ fun BrowserScreen(
               modifier = Modifier.weight(1f).testTag("browser_address_bar"),
               placeholder = {
                 Text(
-                  text = "Search or enter URL…",
+                  text = "Search TikTok or enter URL…",
                   color = tokens.textMuted,
                   maxLines = 1,
                   overflow = TextOverflow.Ellipsis,
@@ -281,7 +271,7 @@ fun BrowserScreen(
                 Icon(
                   imageVector = Icons.Rounded.Search,
                   contentDescription = null,
-                  tint = SnapOrange,
+                  tint = tokens.accentPrimary,
                   modifier = Modifier.size(18.dp),
                 )
               },
@@ -301,7 +291,7 @@ fun BrowserScreen(
               shape = RoundedCornerShape(999.dp),
               colors =
                 OutlinedTextFieldDefaults.colors(
-                  focusedBorderColor = SnapOrange,
+                  focusedBorderColor = tokens.accentPrimary,
                   unfocusedBorderColor = tokens.borderSubtle,
                   focusedContainerColor = tokens.glassTop,
                   unfocusedContainerColor = tokens.glassBottom,
@@ -337,7 +327,7 @@ fun BrowserScreen(
               Icon(
                 imageVector = Icons.Rounded.History,
                 contentDescription = "Browsing history",
-                tint = if (showHistorySheet) SnapOrange else tokens.textPrimary,
+                tint = if (showHistorySheet) tokens.accentPrimary else tokens.textPrimary,
               )
             }
           }
@@ -346,7 +336,7 @@ fun BrowserScreen(
             LinearProgressIndicator(
               progress = { loadProgress / 100f },
               modifier = Modifier.fillMaxWidth().height(3.dp).clip(RoundedCornerShape(999.dp)),
-              color = SnapOrange,
+              color = tokens.accentPrimary,
               trackColor = tokens.trackColor,
             )
           }
@@ -390,8 +380,8 @@ fun BrowserScreen(
                     Modifier.size(52.dp)
                       .clip(CircleShape)
                       .background(
-                        if (webViewErrorWasCrash) SnapOrange.copy(alpha = 0.16f)
-                        else SnapPurple.copy(alpha = 0.16f)
+                        if (webViewErrorWasCrash) tokens.accentSecondary.copy(alpha = 0.16f)
+                        else tokens.accentTertiary.copy(alpha = 0.16f)
                       ),
                   contentAlignment = Alignment.Center,
                 ) {
@@ -400,7 +390,7 @@ fun BrowserScreen(
                       if (webViewErrorWasCrash) Icons.Rounded.ErrorOutline
                       else Icons.Rounded.Public,
                     contentDescription = null,
-                    tint = if (webViewErrorWasCrash) SnapOrange else tokens.textPrimary,
+                    tint = if (webViewErrorWasCrash) tokens.accentSecondary else tokens.textPrimary,
                     modifier = Modifier.size(28.dp),
                   )
                 }
@@ -420,14 +410,14 @@ fun BrowserScreen(
                 Text(
                   text =
                     webViewError
-                      ?: "Direct Lite Mode is active for stability on this display environment. Analyze this link directly for media downloads or open it in an external browser.",
+                      ?: "Direct Lite Mode is active for stability on this display environment. Analyze this TikTok link directly or open it in an external browser.",
                   style = MaterialTheme.typography.bodyMedium,
                   color = tokens.textSecondary,
                 )
                 if (currentPageUrl.isNotBlank()) {
                   GlassBadge(
                     text = currentPageUrl,
-                    accentColor = SnapOrange,
+                    accentColor = tokens.accentPrimary,
                   )
                 }
                 Row(
@@ -582,7 +572,7 @@ fun BrowserScreen(
                           if (scheme == "http" || scheme == "https") {
                             return false
                           }
-                          // Keep YouTube login & links inside the internal browser instead of failing on intent:// or vnd.youtube://
+                          // Keep TikTok login & links inside the internal browser instead of failing on intent://
                           if (scheme == "intent") {
                             runCatching {
                               val parsed = Intent.parseUri(uri.toString(), Intent.URI_INTENT_SCHEME)
@@ -864,7 +854,7 @@ private fun BrowserStartAndHistoryPage(
             Icon(
               imageVector = Icons.Rounded.History,
               contentDescription = null,
-              tint = SnapOrange,
+              tint = tokens.accentPrimary,
             )
             Column {
               Text(
@@ -873,7 +863,7 @@ private fun BrowserStartAndHistoryPage(
                 color = tokens.textPrimary,
               )
               Text(
-                text = "Open any site above. Playable videos are detected automatically.",
+                text = "Open TikTok above. Playable videos are detected automatically.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = tokens.textSecondary,
               )
@@ -938,9 +928,6 @@ private fun isLikelyVideoOrAudioStream(rawUrl: String): Boolean {
     lower.contains(".mkv") ||
     lower.contains(".mp3") ||
     lower.contains(".m4a") ||
-    (lower.contains("videoplayback") && lower.contains("mime=video")) ||
-    (lower.contains("fbcdn.net") && lower.contains(".mp4")) ||
-    (lower.contains("cdninstagram.com") && lower.contains(".mp4")) ||
     (lower.contains("tiktokcdn") && lower.contains("video"))
 }
 
