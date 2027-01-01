@@ -33,6 +33,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
 import androidx.compose.material.icons.rounded.ArrowDownward
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Collections
 import androidx.compose.material.icons.rounded.ErrorOutline
@@ -72,12 +73,13 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import coil.compose.AsyncImage
 import com.example.R
+import com.example.data.local.DownloadRecordEntity
 import com.example.data.model.DownloadFormat
 import com.example.data.model.DownloadStreamState
 import com.example.data.model.MediaPlatform
 import com.example.data.model.TikTokMediaMetadata
-import com.example.ui.components.AnimatedDownloadRing
 import com.example.ui.components.GlassActionChip
+import com.example.ui.components.MatrixDownloadHud
 import com.example.ui.components.GlassBadge
 import com.example.ui.components.GlassCard
 import com.example.ui.components.Media3PreviewPlayer
@@ -110,6 +112,7 @@ fun DownloadSheetDialog(
   onRetryDownload: () -> Unit,
   onResetDownload: () -> Unit,
   onPlayBuiltIn: (mediaUri: String, title: String, format: DownloadFormat, coverUrl: String?) -> Unit,
+  onPlaySavedDuplicate: (DownloadRecordEntity) -> Unit,
   onShowMessage: (String) -> Unit,
 ) {
   if (uiState.analysisState is AnalysisUiState.Idle) return
@@ -259,6 +262,8 @@ fun DownloadSheetDialog(
               } else {
                 ReadyMediaSelection(
                   metadata = metadata,
+                  duplicateRecord = uiState.duplicateRecord,
+                  onPlaySavedDuplicate = onPlaySavedDuplicate,
                   preferWatermarkFree = uiState.preferWatermarkFree,
                   enhanced4kAuto = enhanced4kAuto,
                   onToggleEnhanced4kAuto = onToggleEnhanced4kAuto,
@@ -284,6 +289,8 @@ fun DownloadSheetDialog(
 @Composable
 private fun ReadyMediaSelection(
   metadata: TikTokMediaMetadata,
+  duplicateRecord: DownloadRecordEntity?,
+  onPlaySavedDuplicate: (DownloadRecordEntity) -> Unit,
   preferWatermarkFree: Boolean,
   enhanced4kAuto: Boolean,
   onToggleEnhanced4kAuto: (Boolean) -> Unit,
@@ -319,6 +326,47 @@ private fun ReadyMediaSelection(
   val currentImageUrl = photoList.getOrNull(pagerState.currentPage) ?: metadata.primaryHdImageUrl
 
   Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    // Auto-detected duplicate alert
+    duplicateRecord?.let { existing ->
+      val fmt = DownloadFormat.entries.firstOrNull { it.name == existing.format } ?: DownloadFormat.MP4_HD
+      Row(
+        modifier =
+          Modifier.fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(Color(0xFF062512).copy(alpha = if (tokens.isDark) 0.92f else 0.14f))
+            .border(1.dp, Color(0xFF00E676).copy(alpha = 0.7f), RoundedCornerShape(14.dp))
+            .padding(horizontal = 12.dp, vertical = 10.dp)
+            .testTag("sheet_duplicate_alert"),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+      ) {
+        Icon(
+          imageVector = Icons.Rounded.CheckCircle,
+          contentDescription = "Already downloaded",
+          tint = if (tokens.isDark) Color(0xFF00FF41) else Color(0xFF008F39),
+          modifier = Modifier.size(22.dp),
+        )
+        Column(modifier = Modifier.weight(1f)) {
+          Text(
+            text = "Already Downloaded",
+            style = MaterialTheme.typography.labelLarge,
+            color = if (tokens.isDark) Color(0xFF00FF41) else Color(0xFF007A30),
+            fontWeight = FontWeight.Bold,
+          )
+          Text(
+            text = "${fmt.shortTag} · ${Formatters.formatBytes(existing.fileSizeBytes)}",
+            style = MaterialTheme.typography.labelSmall,
+            color = if (tokens.isDark) Color(0xFFB9F6CA) else tokens.textSecondary,
+          )
+        }
+        GlassActionChip(
+          text = "Play",
+          accentColor = Color(0xFF00E676),
+          onClick = { onPlaySavedDuplicate(existing) },
+        )
+      }
+    }
+
     // Large Thumbnail / Swipeable HD Image Carousel / Inline Preview Player
     Box(
       modifier =
@@ -799,16 +847,36 @@ private fun ActiveDownloadSection(
       DownloadStreamState.Idle -> ""
     }
 
+  val etaLabel =
+    when (downloadState) {
+      is DownloadStreamState.Downloading -> {
+        val remaining = (downloadState.totalBytes - downloadState.downloadedBytes).coerceAtLeast(0L)
+        if (downloadState.totalBytes > 0L && downloadState.speedBytesPerSec > 0L) {
+          val secs = (remaining / downloadState.speedBytesPerSec).coerceAtLeast(1L)
+          Formatters.formatDuration(secs.toInt())
+        } else ""
+      }
+      else -> ""
+    }
+
+  val threadsUsed =
+    when (downloadState) {
+      is DownloadStreamState.Downloading -> downloadState.threadsUsed
+      else -> 1
+    }
+
   Column(
     modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
     horizontalAlignment = Alignment.CenterHorizontally,
     verticalArrangement = Arrangement.spacedBy(14.dp),
   ) {
-    AnimatedDownloadRing(
+    MatrixDownloadHud(
       progress = progress,
       percentage = percentage,
       speedLabel = speedLabel,
       sizeLabel = sizeLabel,
+      etaLabel = etaLabel,
+      threadsUsed = threadsUsed,
       state = ringState,
       statusMessage = statusMessage,
     )

@@ -736,17 +736,25 @@ fun BuiltInMediaPlayerDialog(
     ) {
       // Layer 1: Edge-to-edge media canvas (video / audio / zoomable HD image)
       Box(
+        // Double-tap left (-10s), center (play/pause), right (+10s)
         modifier =
           Modifier.fillMaxSize()
-            .pointerInput(isImage, playbackError) {
+            .pointerInput(isImage, playbackError, isAudio, durationMs) {
               if (!isImage && playbackError == null) {
                 detectTapGestures(
                   onTap = {
                     controlsVisible = !controlsVisible
                     if (controlsVisible) interactionTick++
                   },
-                  onDoubleTap = {
-                    if (!isAudio) togglePlayPause()
+                  onDoubleTap = { offset ->
+                    if (!isAudio) {
+                      val w = size.width.toFloat().coerceAtLeast(1f)
+                      when {
+                        offset.x < w * 0.32f -> seekToMs(currentPosMs - 10_000L)
+                        offset.x > w * 0.68f -> seekToMs(currentPosMs + 10_000L)
+                        else -> togglePlayPause()
+                      }
+                    }
                   },
                 )
               }
@@ -858,10 +866,9 @@ fun BuiltInMediaPlayerDialog(
               Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(22.dp),
-                modifier = Modifier.padding(bottom = 140.dp),
+                modifier = Modifier.padding(bottom = 84.dp),
               ) {
                 Box(contentAlignment = Alignment.Center) {
-                  // Outer animated glow ring
                   Box(
                     modifier =
                       Modifier.size(152.dp)
@@ -948,33 +955,33 @@ fun BuiltInMediaPlayerDialog(
           }
         }
 
-        // Layer 1b: Subtle ambient dark vignettes so floating toolbars stay ultra-crisp
+        // Layer 1b: Light edge vignettes so video subtitles stay bright and clear
         androidx.compose.animation.AnimatedVisibility(
           visible = controlsVisible,
-          enter = fadeIn(tween(220)),
-          exit = fadeOut(tween(260)),
+          enter = fadeIn(tween(200)),
+          exit = fadeOut(tween(240)),
           modifier = Modifier.fillMaxSize(),
         ) {
           Box(modifier = Modifier.fillMaxSize()) {
             Box(
               modifier =
                 Modifier.fillMaxWidth()
-                  .height(140.dp)
+                  .height(104.dp)
                   .align(Alignment.TopCenter)
                   .background(
                     Brush.verticalGradient(
-                      listOf(Color.Black.copy(alpha = 0.78f), Color.Transparent)
+                      listOf(Color.Black.copy(alpha = 0.68f), Color.Transparent)
                     )
                   ),
             )
             Box(
               modifier =
                 Modifier.fillMaxWidth()
-                  .height(260.dp)
+                  .height(132.dp)
                   .align(Alignment.BottomCenter)
                   .background(
                     Brush.verticalGradient(
-                      listOf(Color.Transparent, Color.Black.copy(alpha = 0.88f))
+                      listOf(Color.Transparent, Color.Black.copy(alpha = 0.62f))
                     )
                   ),
             )
@@ -989,17 +996,17 @@ fun BuiltInMediaPlayerDialog(
         ) {
           Box(
             modifier =
-              Modifier.size(72.dp)
+              Modifier.size(64.dp)
                 .clip(CircleShape)
-                .background(Color.Black.copy(alpha = 0.65f))
-                .border(1.5.dp, tokens.accentPrimary.copy(alpha = 0.85f), CircleShape),
+                .background(Color.Black.copy(alpha = 0.58f))
+                .border(1.5.dp, tokens.accentPrimary.copy(alpha = 0.8f), CircleShape),
             contentAlignment = Alignment.Center,
           ) {
             Icon(
               imageVector = if (isPlaying) Icons.Rounded.PlayArrow else Icons.Rounded.Pause,
               contentDescription = null,
               tint = Color.White,
-              modifier = Modifier.size(38.dp),
+              modifier = Modifier.size(34.dp),
             )
           }
         }
@@ -1026,30 +1033,30 @@ fun BuiltInMediaPlayerDialog(
         }
       }
 
-      // Layer 2: Live Animated Top Glass Toolbar
+      // Layer 2: Compact Floating Top Glass Bar
       androidx.compose.animation.AnimatedVisibility(
         visible = controlsVisible,
         enter =
           slideInVertically(
             animationSpec = spring(dampingRatio = 0.86f, stiffness = Spring.StiffnessMediumLow),
             initialOffsetY = { -it },
-          ) + fadeIn(tween(200)),
-        exit = slideOutVertically(tween(220), targetOffsetY = { -it }) + fadeOut(tween(180)),
+          ) + fadeIn(tween(180)),
+        exit = slideOutVertically(tween(200), targetOffsetY = { -it }) + fadeOut(tween(160)),
         modifier =
           Modifier.align(Alignment.TopCenter)
             .fillMaxWidth()
             .then(if (isFullscreen) Modifier.statusBarsPadding() else Modifier)
-            .padding(horizontal = 12.dp, vertical = 10.dp),
+            .padding(horizontal = 12.dp, vertical = 6.dp),
       ) {
         Row(
           modifier =
             Modifier.fillMaxWidth()
-              .clip(RoundedCornerShape(20.dp))
-              .background(Color.Black.copy(alpha = 0.56f))
-              .border(1.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(20.dp))
-              .padding(horizontal = 6.dp, vertical = 6.dp),
+              .clip(RoundedCornerShape(999.dp))
+              .background(Color.Black.copy(alpha = 0.48f))
+              .border(0.8.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(999.dp))
+              .padding(horizontal = 4.dp, vertical = 2.dp),
           verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.spacedBy(6.dp),
+          horizontalArrangement = Arrangement.spacedBy(2.dp),
         ) {
           IconButton(
             onClick = cancelAndClose,
@@ -1136,38 +1143,181 @@ fun BuiltInMediaPlayerDialog(
         }
       }
 
-      // Layer 3: Live Animated Bottom Full Toolbar
+      // Subtle edge prev/next buttons when viewing a playlist (keeps bottom bar ultra-slim)
+      if (!isImage && onPrevious != null) {
+        androidx.compose.animation.AnimatedVisibility(
+          visible = controlsVisible,
+          enter = fadeIn(tween(180)),
+          exit = fadeOut(tween(160)),
+          modifier = Modifier.align(Alignment.CenterStart).padding(start = 10.dp),
+        ) {
+          PlayerOverlayIconPill(
+            onClick = {
+              touchControls()
+              onPrevious()
+            },
+            containerColor = Color.Black.copy(alpha = 0.45f),
+            borderColor = Color.White.copy(alpha = 0.2f),
+            sizeDp = 42,
+            modifier = Modifier.testTag("player_prev_button"),
+          ) {
+            Icon(
+              imageVector = Icons.Rounded.SkipPrevious,
+              contentDescription = "Previous",
+              tint = Color.White,
+              modifier = Modifier.size(22.dp),
+            )
+          }
+        }
+      }
+      if (!isImage && onNext != null) {
+        androidx.compose.animation.AnimatedVisibility(
+          visible = controlsVisible,
+          enter = fadeIn(tween(180)),
+          exit = fadeOut(tween(160)),
+          modifier = Modifier.align(Alignment.CenterEnd).padding(end = 10.dp),
+        ) {
+          PlayerOverlayIconPill(
+            onClick = {
+              touchControls()
+              onNext()
+            },
+            containerColor = Color.Black.copy(alpha = 0.45f),
+            borderColor = Color.White.copy(alpha = 0.2f),
+            sizeDp = 42,
+            modifier = Modifier.testTag("player_next_button"),
+          ) {
+            Icon(
+              imageVector = Icons.Rounded.SkipNext,
+              contentDescription = "Next",
+              tint = Color.White,
+              modifier = Modifier.size(22.dp),
+            )
+          }
+        }
+      }
+
+      // Layer 3: Ultra-Compact Two-Pill Gallery Bottom Toolbar
       androidx.compose.animation.AnimatedVisibility(
         visible = controlsVisible,
         enter =
           slideInVertically(
             animationSpec = spring(dampingRatio = 0.86f, stiffness = Spring.StiffnessMediumLow),
             initialOffsetY = { it },
-          ) + fadeIn(tween(220)),
-        exit = slideOutVertically(tween(220), targetOffsetY = { it }) + fadeOut(tween(180)),
+          ) + fadeIn(tween(180)),
+        exit = slideOutVertically(tween(200), targetOffsetY = { it }) + fadeOut(tween(160)),
         modifier =
           Modifier.align(Alignment.BottomCenter)
             .fillMaxWidth()
             .then(if (isFullscreen) Modifier.navigationBarsPadding() else Modifier)
-            .padding(horizontal = 12.dp, vertical = 12.dp),
+            .padding(start = 14.dp, end = 14.dp, bottom = 14.dp, top = 4.dp),
       ) {
         Column(
-          modifier =
-            Modifier.fillMaxWidth()
-              .clip(RoundedCornerShape(24.dp))
-              .background(Color.Black.copy(alpha = 0.62f))
-              .border(1.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(24.dp))
-              .padding(horizontal = 14.dp, vertical = 12.dp),
-          verticalArrangement = Arrangement.spacedBy(10.dp),
+          modifier = Modifier.fillMaxWidth(),
+          verticalArrangement = Arrangement.spacedBy(8.dp),
+          horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-          if (isImage) {
-            // Image Viewer Full Toolbar
+          if (!isImage) {
+            // Pill 1: Sleek inline playback capsule [ ||  0:01 ━━●━━ 2:01  🔊 ]
+            val safeDuration = durationMs.coerceAtLeast(1L).toFloat()
+            val displayFraction =
+              if (isUserScrubbing) scrubFraction
+              else if (durationMs > 0L) (currentPosMs.toFloat() / safeDuration).coerceIn(0f, 1f)
+              else 0f
+
             Row(
-              modifier = Modifier.fillMaxWidth(),
-              horizontalArrangement = Arrangement.SpaceBetween,
+              modifier =
+                Modifier.fillMaxWidth()
+                  .clip(RoundedCornerShape(999.dp))
+                  .background(Color.Black.copy(alpha = 0.52f))
+                  .border(0.9.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(999.dp))
+                  .padding(horizontal = 4.dp, vertical = 2.dp),
               verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-              PlayerOverlayIconPill(
+              IconButton(
+                onClick = togglePlayPause,
+                modifier = Modifier.scale(playBtnScale).testTag("player_play_pause_button"),
+              ) {
+                Icon(
+                  imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                  contentDescription = if (isPlaying) "Pause" else "Play",
+                  tint = Color.White,
+                  modifier = Modifier.size(26.dp),
+                )
+              }
+
+              Text(
+                text = Formatters.formatDuration((currentPosMs / 1000L).toInt()),
+                fontFamily = JetBrainsMonoFamily,
+                style = MaterialTheme.typography.labelSmall,
+                color = Color.White.copy(alpha = 0.9f),
+                maxLines = 1,
+              )
+
+              SlimLiveSeekBar(
+                fraction = displayFraction,
+                enabled = durationMs > 0L,
+                activeColor = tokens.accentPrimary,
+                inactiveColor = Color.White.copy(alpha = 0.28f),
+                thumbColor = Color.White,
+                onSeekFractionChange = { fraction ->
+                  if (durationMs > 0L) {
+                    touchControls()
+                    isUserScrubbing = true
+                    scrubFraction = fraction
+                    currentPosMs = (fraction * durationMs).toLong()
+                  }
+                },
+                onSeekFinished = { fraction ->
+                  if (durationMs > 0L) {
+                    seekToMs((fraction * durationMs).toLong())
+                  }
+                  isUserScrubbing = false
+                },
+                modifier = Modifier.weight(1f).testTag("player_seek_slider"),
+              )
+
+              Text(
+                text = Formatters.formatDuration((durationMs / 1000L).toInt()),
+                fontFamily = JetBrainsMonoFamily,
+                style = MaterialTheme.typography.labelSmall,
+                color = Color.White.copy(alpha = 0.78f),
+                maxLines = 1,
+              )
+
+              IconButton(
+                onClick = {
+                  touchControls()
+                  isMuted = !isMuted
+                },
+                modifier = Modifier.testTag("player_mute_button"),
+              ) {
+                Icon(
+                  imageVector =
+                    if (isMuted) Icons.AutoMirrored.Rounded.VolumeOff
+                    else Icons.AutoMirrored.Rounded.VolumeUp,
+                  contentDescription = if (isMuted) "Unmute" else "Mute",
+                  tint = if (isMuted) ErrorCrimson else Color.White,
+                  modifier = Modifier.size(21.dp),
+                )
+              }
+            }
+          }
+
+          // Pill 2: Clean Single-Row Action Icon Dock (never wraps or clips)
+          Row(
+            modifier =
+              Modifier.fillMaxWidth()
+                .clip(RoundedCornerShape(999.dp))
+                .background(Color.Black.copy(alpha = 0.56f))
+                .border(0.9.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(999.dp))
+                .padding(horizontal = 6.dp, vertical = 2.dp),
+            horizontalArrangement = Arrangement.SpaceEvenly,
+            verticalAlignment = Alignment.CenterVertically,
+          ) {
+            if (isImage) {
+              IconButton(
                 onClick = { onPrevious?.invoke() },
                 enabled = onPrevious != null,
                 modifier = Modifier.testTag("player_prev_button"),
@@ -1178,49 +1328,31 @@ fun BuiltInMediaPlayerDialog(
                   tint = if (onPrevious != null) Color.White else Color.White.copy(alpha = 0.35f),
                 )
               }
-
-              PlayerToolbarPill(
-                text = "Share",
-                backgroundColor = tokens.accentPrimary.copy(alpha = 0.24f),
-                contentColor = Color.White,
-                borderColor = tokens.accentPrimary.copy(alpha = 0.65f),
-                onClick = onShare,
-                modifier = Modifier.testTag("player_share_button"),
-                leadingIcon = {
-                  Icon(
-                    imageVector = Icons.Rounded.Share,
-                    contentDescription = null,
-                    tint = tokens.accentPrimary,
-                    modifier = Modifier.size(16.dp),
-                  )
-                },
-              )
-
-              PlayerToolbarPill(
-                text = "External",
-                backgroundColor = Color.White.copy(alpha = 0.12f),
-                contentColor = Color.White,
-                onClick = onOpenExternal,
-                leadingIcon = {
-                  Icon(
-                    imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
-                    contentDescription = null,
-                    tint = Color.White,
-                    modifier = Modifier.size(16.dp),
-                  )
-                },
-              )
-
-              PlayerToolbarPill(
-                text = "Close",
-                backgroundColor = ErrorCrimson,
-                contentColor = Color.White,
-                borderColor = Color.White.copy(alpha = 0.3f),
+              IconButton(onClick = onShare, modifier = Modifier.testTag("player_share_button")) {
+                Icon(
+                  imageVector = Icons.Rounded.Share,
+                  contentDescription = "Share image",
+                  tint = tokens.accentPrimary,
+                )
+              }
+              IconButton(onClick = onOpenExternal) {
+                Icon(
+                  imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
+                  contentDescription = "Open externally",
+                  tint = Color.White,
+                )
+              }
+              IconButton(
                 onClick = cancelAndClose,
                 modifier = Modifier.testTag("player_cancel_button"),
-              )
-
-              PlayerOverlayIconPill(
+              ) {
+                Icon(
+                  imageVector = Icons.Rounded.Close,
+                  contentDescription = "Close",
+                  tint = ErrorCrimson,
+                )
+              }
+              IconButton(
                 onClick = { onNext?.invoke() },
                 enabled = onNext != null,
                 modifier = Modifier.testTag("player_next_button"),
@@ -1231,242 +1363,46 @@ fun BuiltInMediaPlayerDialog(
                   tint = if (onNext != null) Color.White else Color.White.copy(alpha = 0.35f),
                 )
               }
-            }
-          } else {
-            // Live Equalizer + Playback Status Strip
-            Row(
-              modifier = Modifier.fillMaxWidth(),
-              verticalAlignment = Alignment.CenterVertically,
-              horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-              LivePulseDot(
-                isActive = isPlaying,
-                color = if (isPlaying) tokens.accentPrimary else Color.White.copy(alpha = 0.45f),
-              )
-              Text(
-                text =
-                  when {
-                    isBuffering -> "BUFFERING"
-                    isPlaying -> "LIVE"
-                    else -> "PAUSED"
-                  },
-                fontFamily = JetBrainsMonoFamily,
-                style = MaterialTheme.typography.labelSmall,
-                color = if (isPlaying) tokens.accentPrimary else Color.White.copy(alpha = 0.7f),
-                fontWeight = FontWeight.Bold,
-              )
-              LiveAnimatedEqualizer(
-                isPlaying = isPlaying,
-                primaryColor = tokens.accentPrimary,
-                secondaryColor = tokens.accentSecondary,
-                barCount = 24,
-                modifier = Modifier.weight(1f).height(20.dp),
-              )
-              Text(
-                text = formatSpeedLabel(playbackSpeed),
-                fontFamily = JetBrainsMonoFamily,
-                style = MaterialTheme.typography.labelSmall,
-                color = Color.White,
-                fontWeight = FontWeight.Bold,
-              )
-            }
-
-            // High-Contrast Glowing Seek Bar
-            Column(verticalArrangement = Arrangement.spacedBy(0.dp)) {
-              val safeDuration = durationMs.coerceAtLeast(1L).toFloat()
-              val displayFraction =
-                if (isUserScrubbing) scrubFraction
-                else if (durationMs > 0L) (currentPosMs.toFloat() / safeDuration).coerceIn(0f, 1f)
-                else 0f
-
-              Slider(
-                value = displayFraction,
-                onValueChange = { fraction ->
-                  if (durationMs > 0L) {
-                    touchControls()
-                    isUserScrubbing = true
-                    scrubFraction = fraction
-                    currentPosMs = (fraction * durationMs).toLong()
-                  }
-                },
-                onValueChangeFinished = {
-                  if (durationMs > 0L && isUserScrubbing) {
-                    seekToMs((scrubFraction * durationMs).toLong())
-                  }
-                  isUserScrubbing = false
-                },
-                enabled = durationMs > 0L,
-                colors =
-                  SliderDefaults.colors(
-                    thumbColor = Color.White,
-                    activeTrackColor = tokens.accentPrimary,
-                    inactiveTrackColor = Color.White.copy(alpha = 0.24f),
-                    disabledThumbColor = Color.White.copy(alpha = 0.4f),
-                    disabledActiveTrackColor = Color.White.copy(alpha = 0.2f),
-                    disabledInactiveTrackColor = Color.White.copy(alpha = 0.14f),
-                  ),
-                modifier = Modifier.fillMaxWidth().testTag("player_seek_slider"),
-              )
-              Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-              ) {
-                Text(
-                  text = Formatters.formatDuration((currentPosMs / 1000L).toInt()),
-                  fontFamily = JetBrainsMonoFamily,
-                  style = MaterialTheme.typography.labelSmall,
-                  color = Color.White.copy(alpha = 0.85f),
-                )
-                Text(
-                  text = Formatters.formatDuration((durationMs / 1000L).toInt()),
-                  fontFamily = JetBrainsMonoFamily,
-                  style = MaterialTheme.typography.labelSmall,
-                  color = Color.White.copy(alpha = 0.85f),
-                )
-              }
-            }
-
-            // Primary Transport Cluster
-            Row(
-              modifier = Modifier.fillMaxWidth(),
-              horizontalArrangement = Arrangement.SpaceEvenly,
-              verticalAlignment = Alignment.CenterVertically,
-            ) {
-              IconButton(
-                onClick = { onPrevious?.invoke() },
-                enabled = onPrevious != null,
-                modifier = Modifier.testTag("player_prev_button"),
-              ) {
-                Icon(
-                  imageVector = Icons.Rounded.SkipPrevious,
-                  contentDescription = "Previous",
-                  tint = if (onPrevious != null) Color.White else Color.White.copy(alpha = 0.35f),
-                  modifier = Modifier.size(30.dp),
-                )
-              }
-              IconButton(
-                onClick = { seekToMs(currentPosMs - 10_000L) },
-                modifier = Modifier.testTag("player_rewind_button"),
-              ) {
-                Icon(
-                  imageVector = Icons.Rounded.Replay10,
-                  contentDescription = "Rewind 10 seconds",
-                  tint = Color.White,
-                  modifier = Modifier.size(30.dp),
-                )
-              }
-
+            } else {
+              // Speed chip (compact 48dp touch target)
               Box(
                 modifier =
-                  Modifier.size(62.dp)
-                    .scale(playBtnScale)
-                    .clip(CircleShape)
-                    .background(tokens.brandGradientBrush)
-                    .border(1.5.dp, Color.White.copy(alpha = 0.85f), CircleShape)
-                    .clickable(onClick = togglePlayPause)
-                    .testTag("player_play_pause_button"),
+                  Modifier.minimumInteractiveComponentSize()
+                    .clip(RoundedCornerShape(999.dp))
+                    .clickable {
+                      touchControls()
+                      speedIndex = (speedIndex + 1) % PLAYBACK_SPEEDS.size
+                    }
+                    .padding(horizontal = 8.dp, vertical = 10.dp)
+                    .testTag("player_speed_button"),
                 contentAlignment = Alignment.Center,
               ) {
-                Icon(
-                  imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                  contentDescription = if (isPlaying) "Pause" else "Play",
-                  tint = Color.White,
-                  modifier = Modifier.size(34.dp),
+                Text(
+                  text = formatSpeedLabel(playbackSpeed),
+                  fontFamily = JetBrainsMonoFamily,
+                  style = MaterialTheme.typography.labelMedium,
+                  color = tokens.accentPrimary,
+                  fontWeight = FontWeight.Bold,
+                  maxLines = 1,
                 )
               }
 
               IconButton(
-                onClick = { seekToMs(currentPosMs + 10_000L) },
-                modifier = Modifier.testTag("player_forward_button"),
-              ) {
-                Icon(
-                  imageVector = Icons.Rounded.Forward10,
-                  contentDescription = "Forward 10 seconds",
-                  tint = Color.White,
-                  modifier = Modifier.size(30.dp),
-                )
-              }
-              IconButton(
-                onClick = { onNext?.invoke() },
-                enabled = onNext != null,
-                modifier = Modifier.testTag("player_next_button"),
-              ) {
-                Icon(
-                  imageVector = Icons.Rounded.SkipNext,
-                  contentDescription = "Next",
-                  tint = if (onNext != null) Color.White else Color.White.copy(alpha = 0.35f),
-                  modifier = Modifier.size(30.dp),
-                )
-              }
-            }
-
-            // Full Scrollable Live Action Toolbar
-            Row(
-              modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-              horizontalArrangement = Arrangement.spacedBy(8.dp),
-              verticalAlignment = Alignment.CenterVertically,
-            ) {
-              PlayerToolbarPill(
-                text = formatSpeedLabel(playbackSpeed),
-                backgroundColor = tokens.accentPrimary.copy(alpha = 0.24f),
-                contentColor = Color.White,
-                borderColor = tokens.accentPrimary.copy(alpha = 0.65f),
-                onClick = {
-                  touchControls()
-                  speedIndex = (speedIndex + 1) % PLAYBACK_SPEEDS.size
-                },
-                modifier = Modifier.testTag("player_speed_button"),
-                leadingIcon = {
-                  Icon(
-                    imageVector = Icons.Rounded.Speed,
-                    contentDescription = "Speed",
-                    tint = tokens.accentPrimary,
-                    modifier = Modifier.size(16.dp),
-                  )
-                },
-              )
-
-              PlayerOverlayIconPill(
-                onClick = {
-                  touchControls()
-                  isMuted = !isMuted
-                },
-                containerColor = if (isMuted) ErrorCrimson.copy(alpha = 0.32f) else Color.White.copy(alpha = 0.12f),
-                borderColor = if (isMuted) ErrorCrimson.copy(alpha = 0.7f) else Color.White.copy(alpha = 0.2f),
-                modifier = Modifier.testTag("player_mute_button"),
-              ) {
-                Icon(
-                  imageVector =
-                    if (isMuted) Icons.AutoMirrored.Rounded.VolumeOff
-                    else Icons.AutoMirrored.Rounded.VolumeUp,
-                  contentDescription = if (isMuted) "Unmute" else "Mute",
-                  tint = if (isMuted) Color(0xFFFFB4B4) else Color.White,
-                  modifier = Modifier.size(20.dp),
-                )
-              }
-
-              PlayerOverlayIconPill(
                 onClick = {
                   touchControls()
                   repeatOne = !repeatOne
                 },
-                containerColor =
-                  if (repeatOne) tokens.accentPrimary.copy(alpha = 0.26f)
-                  else Color.White.copy(alpha = 0.12f),
-                borderColor =
-                  if (repeatOne) tokens.accentPrimary.copy(alpha = 0.7f)
-                  else Color.White.copy(alpha = 0.2f),
                 modifier = Modifier.testTag("player_repeat_button"),
               ) {
                 Icon(
                   imageVector = if (repeatOne) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat,
                   contentDescription = "Repeat",
                   tint = if (repeatOne) tokens.accentPrimary else Color.White,
-                  modifier = Modifier.size(20.dp),
+                  modifier = Modifier.size(21.dp),
                 )
               }
 
-              PlayerOverlayIconPill(
+              IconButton(
                 onClick = {
                   touchControls()
                   playbackError = null
@@ -1479,11 +1415,11 @@ fun BuiltInMediaPlayerDialog(
                   imageVector = Icons.Rounded.Refresh,
                   contentDescription = "Switch engine",
                   tint = Color.White,
-                  modifier = Modifier.size(20.dp),
+                  modifier = Modifier.size(21.dp),
                 )
               }
 
-              PlayerOverlayIconPill(
+              IconButton(
                 onClick = {
                   touchControls()
                   onShare()
@@ -1494,41 +1430,30 @@ fun BuiltInMediaPlayerDialog(
                   imageVector = Icons.Rounded.Share,
                   contentDescription = "Share",
                   tint = tokens.accentPrimary,
-                  modifier = Modifier.size(20.dp),
+                  modifier = Modifier.size(21.dp),
                 )
               }
 
-              PlayerToolbarPill(
-                text = "External",
-                backgroundColor = Color.White.copy(alpha = 0.12f),
-                contentColor = Color.White,
-                onClick = onOpenExternal,
-                leadingIcon = {
-                  Icon(
-                    imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
-                    contentDescription = null,
-                    tint = Color.White,
-                    modifier = Modifier.size(16.dp),
-                  )
-                },
-              )
+              IconButton(onClick = onOpenExternal) {
+                Icon(
+                  imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
+                  contentDescription = "Open externally",
+                  tint = Color.White,
+                  modifier = Modifier.size(21.dp),
+                )
+              }
 
-              PlayerToolbarPill(
-                text = "Cancel",
-                backgroundColor = ErrorCrimson,
-                contentColor = Color.White,
-                borderColor = Color.White.copy(alpha = 0.3f),
+              IconButton(
                 onClick = cancelAndClose,
                 modifier = Modifier.testTag("player_cancel_button"),
-                leadingIcon = {
-                  Icon(
-                    imageVector = Icons.Rounded.Cancel,
-                    contentDescription = null,
-                    tint = Color.White,
-                    modifier = Modifier.size(16.dp),
-                  )
-                },
-              )
+              ) {
+                Icon(
+                  imageVector = Icons.Rounded.Close,
+                  contentDescription = "Close player",
+                  tint = ErrorCrimson,
+                  modifier = Modifier.size(22.dp),
+                )
+              }
             }
           }
         }

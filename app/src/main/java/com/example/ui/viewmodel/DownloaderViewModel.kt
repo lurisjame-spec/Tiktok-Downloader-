@@ -61,6 +61,7 @@ data class DownloaderUiState(
   val activePreviewCoverUrl: String? = null,
   val activePreviewFormatLabel: String = "Media",
   val activePreviewMimeType: String = "video/mp4",
+  val duplicateRecord: DownloadRecordEntity? = null,
   val browserTargetUrl: String? = null,
 )
 
@@ -139,13 +140,45 @@ class DownloaderViewModel(application: Application) : AndroidViewModel(applicati
   private var analyzeJob: Job? = null
   private var downloadJob: Job? = null
 
+  private fun normalizeUrlKey(raw: String): String {
+    return raw.trim()
+      .substringBefore("?")
+      .substringBefore("#")
+      .trimEnd('/')
+      .lowercase()
+  }
+
+  private fun extractTikTokId(raw: String): String? {
+    return Regex("""/(?:video|photo)/(\d{8,})""").find(raw)?.groupValues?.getOrNull(1)
+  }
+
+  private fun findExistingRecord(
+    rawUrl: String,
+    explicitVideoId: String? = null,
+    history: List<DownloadRecordEntity> = recentSavedHistory.value,
+  ): DownloadRecordEntity? {
+    val cleanId = explicitVideoId?.takeIf { it.length >= 6 } ?: extractTikTokId(rawUrl)
+    val cleanUrl = normalizeUrlKey(rawUrl)
+    if (cleanId == null && cleanUrl.length < 15) return null
+    return history.firstOrNull { record ->
+      val sameId = cleanId != null && record.videoId == cleanId
+      val sameUrl =
+        cleanUrl.startsWith("http") && normalizeUrlKey(record.sourceUrl) == cleanUrl
+      sameId || sameUrl
+    }
+  }
+
   fun onUrlChanged(newValue: String) {
-    _uiState.update { it.copy(urlInput = newValue) }
+    val match =
+      if (newValue.isNotBlank() && repository.extractTikTokUrl(newValue) != null) {
+        findExistingRecord(newValue)
+      } else null
+    _uiState.update { it.copy(urlInput = newValue, duplicateRecord = match) }
   }
 
   fun clearUrl() {
     analyzeJob?.cancel()
-    _uiState.update { it.copy(urlInput = "") }
+    _uiState.update { it.copy(urlInput = "", duplicateRecord = null) }
   }
 
   fun submitTikTokLink() {
@@ -178,6 +211,7 @@ class DownloaderViewModel(application: Application) : AndroidViewModel(applicati
           analysisState = AnalysisUiState.Idle,
           isPreviewPlaying = false,
           downloadState = DownloadStreamState.Idle,
+          duplicateRecord = null,
         )
       }
     }
@@ -248,11 +282,13 @@ class DownloaderViewModel(application: Application) : AndroidViewModel(applicati
             val preferredFormat =
               pickDefaultFormat(metadata, preferNoWm, appSettings.value.defaultResolution)
 
+            val existing = findExistingRecord(metadata.sourceUrl, metadata.videoId)
             _uiState.update {
               it.copy(
                 urlInput = metadata.sourceUrl,
                 analysisState = AnalysisUiState.Ready(metadata),
                 selectedFormat = preferredFormat,
+                duplicateRecord = existing,
               )
             }
 
@@ -375,8 +411,11 @@ class DownloaderViewModel(application: Application) : AndroidViewModel(applicati
             enhance4kAuto = enhance4k,
           )
           .collect { streamState ->
-            _uiState.update { it.copy(downloadState = streamState) }
             if (streamState is DownloadStreamState.Completed) {
+              // Auto-remove input link when download finishes
+              _uiState.update {
+                it.copy(downloadState = streamState, urlInput = "", duplicateRecord = null)
+              }
               val isWmFree =
                 !format.isAudio &&
                   preferNoWm &&
@@ -390,6 +429,8 @@ class DownloaderViewModel(application: Application) : AndroidViewModel(applicati
                 fileName = streamState.fileName,
                 fileSizeBytes = streamState.fileSizeBytes,
               )
+            } else {
+              _uiState.update { it.copy(downloadState = streamState) }
             }
           }
       }
@@ -417,8 +458,10 @@ class DownloaderViewModel(application: Application) : AndroidViewModel(applicati
             enhance4kAuto = enhance4k,
           )
           .collect { streamState ->
-            _uiState.update { it.copy(downloadState = streamState) }
             if (streamState is DownloadStreamState.Completed) {
+              _uiState.update {
+                it.copy(downloadState = streamState, urlInput = "", duplicateRecord = null)
+              }
               repository.saveToHistory(
                 metadata = metadata,
                 format = DownloadFormat.IMAGE_HD_ORIGINAL,
@@ -427,6 +470,8 @@ class DownloaderViewModel(application: Application) : AndroidViewModel(applicati
                 fileName = streamState.fileName,
                 fileSizeBytes = streamState.fileSizeBytes,
               )
+            } else {
+              _uiState.update { it.copy(downloadState = streamState) }
             }
           }
       }

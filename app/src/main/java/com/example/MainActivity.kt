@@ -354,16 +354,6 @@ fun YodaSaveApp(viewModel: DownloaderViewModel, queueViewModel: QueueViewModel) 
                   onAnalyzeDirectUrl = { url ->
                     viewModel.analyzeLink(rawInputOverride = url, autoDownloadBestHd = false)
                   },
-                  onOpenTikTokExternal = { url ->
-                    runCatching {
-                      context.startActivity(
-                        Intent(Intent.ACTION_VIEW, Uri.parse(url))
-                          .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                      )
-                    }.onFailure {
-                      showMessage("No browser app found to open link.")
-                    }
-                  },
                   onOpenDeviceMediaPicker = openDeviceMediaPicker,
                   onPlaySavedItem = viewModel::openVaultPlayer,
                   onOpenSettings = { navigateTo(SettingsRoute) },
@@ -481,6 +471,10 @@ fun YodaSaveApp(viewModel: DownloaderViewModel, queueViewModel: QueueViewModel) 
       onResetDownload = viewModel::resetDownloadState,
       onPlayBuiltIn = { uri, title, format, coverUrl ->
         viewModel.openBuiltInPlayer(uri, title, format, coverUrl)
+      },
+      onPlaySavedDuplicate = { record ->
+        viewModel.dismissDownloadSheet()
+        viewModel.openVaultPlayer(record)
       },
       onShowMessage = showMessage,
     )

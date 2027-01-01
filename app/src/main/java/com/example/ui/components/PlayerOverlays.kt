@@ -287,6 +287,95 @@ internal fun ZoomableHdImageViewer(
   }
 }
 
+/**
+ * Ultra-slim gallery-style seek bar with tap & drag scrubbing, thin rounded rail,
+ * and a crisp glowing thumb that never inflates toolbar height.
+ */
+@Composable
+internal fun SlimLiveSeekBar(
+  fraction: Float,
+  enabled: Boolean,
+  activeColor: Color,
+  inactiveColor: Color = Color.White.copy(alpha = 0.28f),
+  thumbColor: Color = Color.White,
+  onSeekFractionChange: (Float) -> Unit,
+  onSeekFinished: (Float) -> Unit,
+  modifier: Modifier = Modifier,
+) {
+  val clamped = fraction.coerceIn(0f, 1f)
+  var isDragging by remember { mutableStateOf(false) }
+
+  Box(
+    modifier =
+      modifier
+        .height(32.dp)
+        .pointerInput(enabled) {
+          if (!enabled) return@pointerInput
+          awaitPointerEventScope {
+            while (true) {
+              val event = awaitPointerEvent()
+              val change = event.changes.firstOrNull() ?: continue
+              if (change.pressed) {
+                isDragging = true
+                val w = size.width.toFloat().coerceAtLeast(1f)
+                val target = (change.position.x / w).coerceIn(0f, 1f)
+                onSeekFractionChange(target)
+                change.consume()
+              } else if (isDragging) {
+                isDragging = false
+                val w = size.width.toFloat().coerceAtLeast(1f)
+                val target = (change.position.x / w).coerceIn(0f, 1f)
+                onSeekFinished(target)
+              }
+            }
+          }
+        },
+    contentAlignment = Alignment.Center,
+  ) {
+    Canvas(modifier = Modifier.fillMaxWidth().height(16.dp)) {
+      val trackHeight = if (isDragging) 5.dp.toPx() else 3.5.dp.toPx()
+      val centerY = size.height / 2f
+      val width = size.width
+      val radius = CornerRadius(trackHeight / 2f, trackHeight / 2f)
+
+      // Inactive rail
+      drawRoundRect(
+        color = inactiveColor,
+        topLeft = Offset(0f, centerY - trackHeight / 2f),
+        size = Size(width, trackHeight),
+        cornerRadius = radius,
+      )
+
+      // Active rail
+      val activeW = (width * clamped).coerceIn(0f, width)
+      if (activeW > 0f) {
+        drawRoundRect(
+          color = activeColor,
+          topLeft = Offset(0f, centerY - trackHeight / 2f),
+          size = Size(activeW, trackHeight),
+          cornerRadius = radius,
+        )
+      }
+
+      // Crisp circular thumb
+      val thumbR = if (isDragging) 7.dp.toPx() else 5.dp.toPx()
+      val thumbX = activeW.coerceIn(thumbR, (width - thumbR).coerceAtLeast(thumbR))
+      if (isDragging) {
+        drawCircle(
+          color = activeColor.copy(alpha = 0.35f),
+          radius = thumbR * 1.7f,
+          center = Offset(thumbX, centerY),
+        )
+      }
+      drawCircle(
+        color = if (enabled) thumbColor else thumbColor.copy(alpha = 0.5f),
+        radius = thumbR,
+        center = Offset(thumbX, centerY),
+      )
+    }
+  }
+}
+
 /** Compact frosted pill button for dark floating full-screen player toolbars. */
 @Composable
 internal fun PlayerToolbarPill(

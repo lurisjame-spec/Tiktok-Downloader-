@@ -26,7 +26,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AccountCircle
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentPaste
 import androidx.compose.material.icons.rounded.Download
@@ -47,7 +47,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -56,7 +55,6 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
@@ -78,7 +76,6 @@ fun HomeScreen(
   onClearSearch: () -> Unit,
   onSubmitTikTokLink: () -> Unit,
   onAnalyzeDirectUrl: (String) -> Unit,
-  onOpenTikTokExternal: (String) -> Unit,
   onOpenDeviceMediaPicker: () -> Unit,
   onPlaySavedItem: (DownloadRecordEntity) -> Unit,
   onOpenSettings: () -> Unit,
@@ -269,47 +266,56 @@ fun HomeScreen(
                 )
               },
             )
+
+            // Instant duplicate download detection banner
+            uiState.duplicateRecord?.let { existing ->
+              val existingFmt =
+                DownloadFormat.entries.firstOrNull { it.name == existing.format }
+                  ?: DownloadFormat.MP4_HD
+              Row(
+                modifier =
+                  Modifier.fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(Color(0xFF062512).copy(alpha = if (tokens.isDark) 0.9f else 0.14f))
+                    .border(
+                      1.dp,
+                      Color(0xFF00E676).copy(alpha = 0.65f),
+                      RoundedCornerShape(12.dp),
+                    )
+                    .clickable { onPlaySavedItem(existing) }
+                    .padding(horizontal = 12.dp, vertical = 10.dp)
+                    .testTag("home_duplicate_banner"),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+              ) {
+                Icon(
+                  imageVector = Icons.Rounded.CheckCircle,
+                  contentDescription = "Already downloaded",
+                  tint = if (tokens.isDark) Color(0xFF00FF41) else Color(0xFF008F39),
+                  modifier = Modifier.size(20.dp),
+                )
+                Text(
+                  text = "Already downloaded · ${existingFmt.shortTag}",
+                  style = MaterialTheme.typography.labelMedium,
+                  color = if (tokens.isDark) Color(0xFFB9F6CA) else tokens.textPrimary,
+                  fontWeight = FontWeight.Bold,
+                  maxLines = 1,
+                  overflow = TextOverflow.Ellipsis,
+                  modifier = Modifier.weight(1f),
+                )
+                Text(
+                  text = "Play",
+                  style = MaterialTheme.typography.labelMedium,
+                  color = if (tokens.isDark) Color(0xFF00FF41) else Color(0xFF007A30),
+                  fontWeight = FontWeight.Bold,
+                )
+              }
+            }
           }
         }
       }
 
-      // Quick Actions: TikTok, TikTok Login, Open Phone Video
-      item {
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-          Text(
-            text = "Quick Actions",
-            style = MaterialTheme.typography.titleMedium,
-            color = tokens.textPrimary,
-            fontWeight = FontWeight.SemiBold,
-          )
-          Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-          ) {
-            QuickActionTile(
-              label = "Open\nTikTok",
-              icon = Icons.Rounded.MusicNote,
-              tint = tokens.accentPrimary,
-              onClick = { onOpenTikTokExternal("https://www.tiktok.com") },
-              modifier = Modifier.weight(1f).testTag("quick_open_tiktok"),
-            )
-            QuickActionTile(
-              label = "Phone\nVideo",
-              icon = Icons.Rounded.VideoLibrary,
-              tint = tokens.accentSecondary,
-              onClick = onOpenDeviceMediaPicker,
-              modifier = Modifier.weight(1f).testTag("quick_open_phone_media"),
-            )
-            QuickActionTile(
-              label = "TikTok\nLogin",
-              icon = Icons.Rounded.AccountCircle,
-              tint = tokens.accentTertiary,
-              onClick = { onOpenTikTokExternal("https://www.tiktok.com/login") },
-              modifier = Modifier.weight(1f).testTag("quick_tiktok_login"),
-            )
-          }
-        }
-      }
+
 
       // Device Storage Media Player Card (zero-permission SAF picker)
       item {
@@ -398,52 +404,7 @@ fun HomeScreen(
   }
 }
 
-@Composable
-private fun QuickActionTile(
-  label: String,
-  icon: ImageVector,
-  tint: Color,
-  onClick: () -> Unit,
-  modifier: Modifier = Modifier,
-) {
-  val tokens = YodaTheme.glass
-  GlassCard(
-    cornerRadius = 18.dp,
-    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 14.dp),
-    onClick = onClick,
-    modifier = modifier,
-  ) {
-    Column(
-      horizontalAlignment = Alignment.CenterHorizontally,
-      verticalArrangement = Arrangement.spacedBy(8.dp),
-      modifier = Modifier.fillMaxWidth(),
-    ) {
-      Box(
-        modifier =
-          Modifier.size(42.dp)
-            .clip(CircleShape)
-            .background(tint.copy(alpha = 0.22f))
-            .border(1.dp, tint.copy(alpha = 0.65f), CircleShape),
-        contentAlignment = Alignment.Center,
-      ) {
-        Icon(
-          imageVector = icon,
-          contentDescription = label.replace("\n", " "),
-          tint = tint,
-          modifier = Modifier.size(22.dp),
-        )
-      }
-      Text(
-        text = label,
-        style = MaterialTheme.typography.labelMedium,
-        color = tokens.textPrimary,
-        fontWeight = FontWeight.SemiBold,
-        textAlign = TextAlign.Center,
-        maxLines = 2,
-      )
-    }
-  }
-}
+
 
 @Composable
 private fun GuideStepRow(stepNumber: String, text: String) {
